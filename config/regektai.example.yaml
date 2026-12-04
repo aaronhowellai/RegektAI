@@ -7,17 +7,14 @@ timezone: "Europe/London"
 
 schedule:
   enabled: true
-  # Day-of-week tick boxes (Mon, Tue, Wed, Thu, Fri, Sat, Sun)
+  # Day-of-week tick boxes (once daily every other weekday: Mon, Wed, Fri)
   active_days:
     - Mon
-    - Tue
     - Wed
-    - Thu
     - Fri
-  # Default twice-daily UK dispatch times
+  # Default UK dispatch time
   run_times_uk:
     - "05:00"
-    - "19:00"
   # Optional resting period (ISO YYYY-MM-DD); skips job digests until after this date
   rest_until: null
 

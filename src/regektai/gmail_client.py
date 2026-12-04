@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -58,7 +60,9 @@ class GmailClient:
             ) from exc
 
         creds = None
-        if self.token_path.exists():
+        if env_token := os.getenv("GMAIL_TOKEN_JSON"):
+            creds = Credentials.from_authorized_user_info(json.loads(env_token), GMAIL_SCOPES)
+        elif self.token_path.exists():
             creds = Credentials.from_authorized_user_file(str(self.token_path), GMAIL_SCOPES)
         if not creds or not creds.valid:
             if creds and creds.expired and creds.refresh_token:
@@ -66,13 +70,14 @@ class GmailClient:
             else:
                 if not self.credentials_path.exists():
                     raise GmailClientError(
-                        f"Missing OAuth client secrets at {self.credentials_path}. "
-                        "Place your Google Cloud Desktop OAuth JSON there (gitignored)."
+                        f"Missing OAuth client secrets at {self.credentials_path} (and GMAIL_TOKEN_JSON not set). "
+                        "Place your Google Cloud Desktop OAuth JSON there or mount GMAIL_TOKEN_JSON in Secret Manager."
                     )
                 flow = InstalledAppFlow.from_client_secrets_file(str(self.credentials_path), GMAIL_SCOPES)
                 creds = flow.run_local_server(port=0)
-            self.token_path.parent.mkdir(parents=True, exist_ok=True)
-            self.token_path.write_text(creds.to_json(), encoding="utf-8")
+            if not os.getenv("GMAIL_TOKEN_JSON"):
+                self.token_path.parent.mkdir(parents=True, exist_ok=True)
+                self.token_path.write_text(creds.to_json(), encoding="utf-8")
 
         self._service = build("gmail", "v1", credentials=creds, cache_discovery=False)
         return self._service

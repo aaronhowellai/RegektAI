@@ -1,0 +1,20 @@
+# Never bake secrets, local configs, CV, or private state into the container image
+.git/
+.gitignore
+.env
+.env.*
+config/local*.yaml
+config/local*.yml
+config/candidate_profile.yaml
+data/
+tokens/
+output/
+notebooks/
+tests/
+docs/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.sqlite*

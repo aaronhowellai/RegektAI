@@ -23,6 +23,9 @@ gmail = [
     "google-api-python-client>=2.140",
     "google-auth-oauthlib>=1.2",
 ]
+gcp = [
+    "google-cloud-firestore>=2.19",
+]
 eval = [
     "plotly>=5.24",
     "pandas>=2.2",

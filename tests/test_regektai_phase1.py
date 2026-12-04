@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from regektai.agent_verifier import execute_agent_tool
 from regektai.config import FilteringConfig, GmailTriageConfig, LLMVerifierConfig, RegektConfig, ScheduleConfig, load_config
 from regektai.crawler import BoardTarget, parse_ashby_payload, parse_greenhouse_payload, parse_lever_payload
+from regektai.firestore_store import FirestoreStateStore
 from regektai.gmail_client import GmailClient
 from regektai.mailer import DigestMatchItem, DigestSkipItem, build_mime_message, render_apple_digest
 from regektai.profile import CandidateProfile
@@ -347,3 +348,78 @@ def test_stage2b_agent_tools(tmp_path) -> None:
     assert "1.5 years" in cv_hit
     hist_hit = execute_agent_tool("check_company_history", '{"company": "AlreadyAppliedCo"}', candidate=cand, profile=profile, store=store)
     assert "already_applied=True" in hist_hit
+
+
+def test_firestore_state_store_adapter_and_cv_env(monkeypatch) -> None:
+    class _FakeSnap:
+        def __init__(self, data: dict | None):
+            self._data = data
+            self.exists = data is not None
+
+    class _FakeQuery:
+        def __init__(self, docs: dict[str, dict], filters: list[tuple[str, object]]):
+            self._docs = docs
+            self._filters = filters
+
+        def where(self, field: str, _op: str, value: object) -> "_FakeQuery":
+            return _FakeQuery(self._docs, [*self._filters, (field, value)])
+
+        def limit(self, _n: int) -> "_FakeQuery":
+            return self
+
+        def stream(self):
+            for data in self._docs.values():
+                if all(data.get(f) == v for f, v in self._filters):
+                    yield _FakeSnap(data)
+
+    class _FakeDocRef:
+        def __init__(self, docs: dict[str, dict], doc_id: str):
+            self._docs = docs
+            self._doc_id = doc_id
+
+        def get(self) -> _FakeSnap:
+            return _FakeSnap(self._docs.get(self._doc_id))
+
+        def set(self, data: dict, merge: bool = False) -> None:
+            if merge and self._doc_id in self._docs:
+                self._docs[self._doc_id].update(data)
+            else:
+                self._docs[self._doc_id] = dict(data)
+
+    class _FakeCollection:
+        def __init__(self):
+            self._docs: dict[str, dict] = {}
+
+        def document(self, doc_id: str) -> _FakeDocRef:
+            return _FakeDocRef(self._docs, doc_id)
+
+        def where(self, field: str, op: str, value: object) -> _FakeQuery:
+            return _FakeQuery(self._docs, [(field, value)])
+
+    class _FakeFirestore:
+        def __init__(self):
+            self._cols: dict[str, _FakeCollection] = {}
+
+        def collection(self, name: str) -> _FakeCollection:
+            return self._cols.setdefault(name, _FakeCollection())
+
+    fs_store = FirestoreStateStore(client=_FakeFirestore(), collection_prefix="regektai")
+    fs_store.mark_company_applied("Sierra Ltd", source="gmail")
+    assert fs_store.is_company_applied("Sierra")
+    assert not fs_store.is_company_applied("Decagon")
+
+    fp = make_job_fingerprint("Decagon", "SWE", "https://jobs.ashbyhq.com/decagon/1")
+    assert not fs_store.is_job_seen(fp, "https://jobs.ashbyhq.com/decagon/1")
+    fs_store.record_seen_job(fp, "https://jobs.ashbyhq.com/decagon/1", "Decagon", "SWE", 82.0, "APPLY_PRIORITY", True, "2026-12-04")
+    assert fs_store.is_job_seen(fp, "https://jobs.ashbyhq.com/decagon/1")
+    assert fs_store.count_sent_on_day("2026-12-04") == 1
+
+    # Verify REGEKTAI_CV_TEXT secret env var takes precedence in Cloud Run
+    monkeypatch.setenv("REGEKTAI_CV_TEXT", "Secret Manager CV: 1.5 yrs GenAI & n8n.")
+    profile = CandidateProfile(cv_path="nonexistent.txt")
+    cand = JobCandidate(
+        company="Decagon", title="SWE", location="London", url="https://a",
+        vertical="ai_startup", jd_text="Python", raw_score=75.0, effective_score=75.0,
+    )
+    cv_out = execute_agent_tool("read_candidate_cv", "{}", candidate=cand, profile=profile, store=fs_store)
+    assert "Secret Manager CV" in cv_out

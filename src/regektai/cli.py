@@ -17,7 +17,7 @@ from regektai.mailer import DigestMatchItem, DigestSkipItem, render_apple_digest
 from regektai.profile import load_candidate_profile
 from regektai.runlog import RunLogEntry, RunLogger
 from regektai.scorer import score_raw_job
-from regektai.store import SQLiteStateStore, make_job_fingerprint
+from regektai.store import SQLiteStateStore, StateStore, make_job_fingerprint
 from regektai.triage import decide_triage_action, heuristic_classify_email
 from regektai.verifier import JobCandidate, resolve_verifier_mode, verify_job_with_gemini
 
@@ -73,6 +73,18 @@ def _resolve_config(config_path: str | None) -> tuple[RegektConfig, Path]:
     return RegektConfig(), local
 
 
+def _open_state_store(cfg: RegektConfig) -> StateStore:
+    if cfg.storage.backend == "firestore":
+        from regektai.firestore_store import FirestoreStateStore
+
+        project = cfg.llm_verifier.gcp_project or os.getenv("GOOGLE_CLOUD_PROJECT")
+        return FirestoreStateStore(
+            project=project,
+            collection_prefix=cfg.storage.firestore_collection_prefix,
+        )
+    return SQLiteStateStore(cfg.storage.sqlite_path)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     cfg, _ = _resolve_config(args.config)
     now_uk = cfg.now_local()
@@ -81,7 +93,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"[SKIPPED RUN] {reason}")
         return 0
 
-    store = SQLiteStateStore(cfg.storage.sqlite_path)
+    store = _open_state_store(cfg)
     day_uk = now_uk.date().isoformat()
     already_sent = store.count_sent_on_day(day_uk)
     slot_cap = cfg.filtering.compute_slot_cap(args.slot, already_sent)
@@ -304,20 +316,34 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"Board warnings ({len(crawl_errors)}): {'; '.join(crawl_errors[:4])}")
     print(f"HTML preview written to: {out_file.resolve()}")
 
-    if args.send_test:
+    if args.send_live or args.send_test:
         try:
             gmail = GmailClient()
             msg_id = gmail.send_digest(sender=cfg.recipient_email, recipient=cfg.recipient_email, digest=digest)
-            print(f"Live test email sent to {cfg.recipient_email} (Gmail message ID: {msg_id})")
+            print(f"Email sent to {cfg.recipient_email} (Gmail message ID: {msg_id})")
         except GmailClientError as exc:
             print(f"[GMAIL SEND SKIPPED] {exc}")
             return 1
+
+    # In live mode (--send-live without --dry-run), persist seen/sent jobs to StateStore
+    if args.send_live and not args.dry_run:
+        for entry in log_entries:
+            store.record_seen_job(
+                fingerprint=entry.fingerprint,
+                url=entry.url,
+                company=entry.company,
+                title=entry.title,
+                adjusted_score=entry.adjusted_score,
+                verdict=entry.verdict,
+                sent_in_email=entry.included_in_digest,
+                sent_day_uk=day_uk,
+            )
     return 0
 
 
 def cmd_triage(args: argparse.Namespace) -> int:
     cfg, _ = _resolve_config(args.config)
-    store = SQLiteStateStore(cfg.storage.sqlite_path)
+    store = _open_state_store(cfg)
     try:
         gmail = GmailClient()
         messages = gmail.search_messages(query=args.query, max_results=args.max_results)
@@ -385,7 +411,8 @@ def main() -> int:
     p_run.add_argument("--log-path", default="data/private/logs/runs.jsonl", help="Path to append-only JSONL run log")
     p_run.add_argument("--empty", action="store_true", help="Simulate a 0-match run to test empty digest email")
     p_run.add_argument("--force", action="store_true", help="Bypass schedule/resting-period guard")
-    p_run.add_argument("--send-test", action="store_true", help="Send rendered digest to recipient_email via Gmail API")
+    p_run.add_argument("--send-test", action="store_true", help="Send rendered digest via Gmail API without mutating seen_jobs")
+    p_run.add_argument("--send-live", action="store_true", help="Send rendered digest via Gmail API and persist seen_jobs to StateStore")
     p_run.add_argument("--preview-out", default="output/digest_preview.html")
     p_run.set_defaults(func=cmd_run)
 

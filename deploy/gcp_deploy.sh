@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Phase 2: Idempotent GCP Cloud Run Job + Cloud Scheduler Deployment for RegektAI
+# Usage:
+#   PROJECT_ID=<your-gcp-project> RECIPIENT_NAME=<Name> RECIPIENT_EMAIL=<email> ./deploy/gcp_deploy.sh
+set -euo pipefail
+
+PROJECT_ID="${PROJECT_ID:?Set PROJECT_ID=<your-gcp-project>}"
+REGION="${REGION:-europe-west2}"
+REPO_NAME="${REPO_NAME:-regektai}"
+JOB_NAME="${JOB_NAME:-regektai-job}"
+SA_NAME="${SA_NAME:-regektai-runner}"
+SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO_NAME}/regektai:latest"
+
+RECIPIENT_NAME="${RECIPIENT_NAME:?Set RECIPIENT_NAME}"
+RECIPIENT_EMAIL="${RECIPIENT_EMAIL:?Set RECIPIENT_EMAIL}"
+
+echo "=== 1. Enabling required GCP APIs on ${PROJECT_ID} ==="
+gcloud services enable \
+  run.googleapis.com \
+  cloudscheduler.googleapis.com \
+  cloudbuild.googleapis.com \
+  artifactregistry.googleapis.com \
+  secretmanager.googleapis.com \
+  firestore.googleapis.com \
+  --project="${PROJECT_ID}"
+
+echo "=== 2. Ensuring Artifact Registry repository (${REPO_NAME} in ${REGION}) ==="
+gcloud artifacts repositories describe "${REPO_NAME}" \
+  --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1 || \
+gcloud artifacts repositories create "${REPO_NAME}" \
+  --repository-format=docker \
+  --location="${REGION}" \
+  --project="${PROJECT_ID}"
+
+echo "=== 3. Ensuring dedicated least-privilege service account (${SA_EMAIL}) ==="
+gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}" >/dev/null 2>&1 || \
+gcloud iam service-accounts create "${SA_NAME}" \
+  --display-name="RegektAI Cloud Run Job Runner" \
+  --project="${PROJECT_ID}"
+
+for ROLE in roles/datastore.user roles/secretmanager.secretAccessor roles/run.invoker; do
+  gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+    --member="serviceAccount:${SA_EMAIL}" \
+    --role="${ROLE}" \
+    --quiet >/dev/null
+done
+
+echo "=== 4. Building container image via Cloud Build ==="
+gcloud builds submit --tag "${IMAGE}" --project="${PROJECT_ID}" .
+
+echo "=== 5. Deploying Cloud Run Job (${JOB_NAME}) ==="
+gcloud run jobs deploy "${JOB_NAME}" \
+  --image="${IMAGE}" \
+  --region="${REGION}" \
+  --project="${PROJECT_ID}" \
+  --service-account="${SA_EMAIL}" \
+  --memory=1Gi \
+  --cpu=1 \
+  --task-timeout=15m \
+  --max-retries=1 \
+  --set-env-vars="REGEKTAI_STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},REGEKTAI_RECIPIENT_NAME=${RECIPIENT_NAME},REGEKTAI_RECIPIENT_EMAIL=${RECIPIENT_EMAIL}" \
+  --set-secrets="OPENAI_API_KEY=regektai-openai-api-key:latest,GMAIL_TOKEN_JSON=regektai-gmail-token:latest,REGEKTAI_CV_TEXT=regektai-cv-text:latest"
+
+echo "=== 6. Scheduling once-daily every-other-day UK trigger (05:00 Mon/Wed/Fri Europe/London) ==="
+RUN_URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/${JOB_NAME}:run"
+
+SCHED_NAME="regektai-every-other-day-uk"
+CRON="0 5 * * 1,3,5"
+BODY='{"overrides":{"containerOverrides":[{"args":["run","--live-crawl","--slot","morning","--send-live"]}]}}'
+
+if gcloud scheduler jobs describe "${SCHED_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  gcloud scheduler jobs update http "${SCHED_NAME}" \
+    --location="${REGION}" \
+    --project="${PROJECT_ID}" \
+    --schedule="${CRON}" \
+    --time-zone="Europe/London" \
+    --uri="${RUN_URI}" \
+    --http-method=POST \
+    --oauth-service-account-email="${SA_EMAIL}" \
+    --message-body="${BODY}" \
+    --update-headers="Content-Type=application/json"
+else
+  gcloud scheduler jobs create http "${SCHED_NAME}" \
+    --location="${REGION}" \
+    --project="${PROJECT_ID}" \
+    --schedule="${CRON}" \
+    --time-zone="Europe/London" \
+    --uri="${RUN_URI}" \
+    --http-method=POST \
+    --oauth-service-account-email="${SA_EMAIL}" \
+    --message-body="${BODY}" \
+    --headers="Content-Type=application/json"
+fi
+
+echo "=== Done! Test manually with: ==="
+echo "gcloud run jobs execute ${JOB_NAME} --region=${REGION} --project=${PROJECT_ID} --wait"

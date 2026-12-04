@@ -147,6 +147,8 @@ def load_config(path: str | Path) -> RegektConfig:
         raw["recipient_name"] = env_name
     if env_email := os.getenv("REGEKTAI_RECIPIENT_EMAIL"):
         raw["recipient_email"] = env_email
+    if env_backend := os.getenv("REGEKTAI_STORAGE_BACKEND"):
+        raw.setdefault("storage", {})["backend"] = env_backend
     return RegektConfig.model_validate(raw)
 
 

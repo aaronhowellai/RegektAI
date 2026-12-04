@@ -86,8 +86,8 @@ def execute_agent_tool(
         return "\n".join(hits)[:2500]
 
     if tool_name == "read_candidate_cv":
-        cv_text = ""
-        if profile.cv_path:
+        cv_text = os.getenv("REGEKTAI_CV_TEXT", "").strip()[:3500]
+        if not cv_text and profile.cv_path:
             p = Path(profile.cv_path)
             if p.exists():
                 cv_text = p.read_text(encoding="utf-8", errors="replace").strip()[:3500]
