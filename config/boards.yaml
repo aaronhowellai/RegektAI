@@ -1,0 +1,317 @@
+# Curated 3-Vertical UK ATS Board Registry (62 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
+# Supported ATS connectors: ashby, greenhouse, lever
+# Verticals: gds_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
+
+boards:
+  # --- Vertical 1: GDS-Parity (AI & Automation / Workflow / Applied AI / DevTools) [22 boards] ---
+  - company: "n8n"
+    ats: ashby
+    slug: "n8n"
+    vertical: gds_parity
+
+  - company: "Plain"
+    ats: ashby
+    slug: "plain"
+    vertical: gds_parity
+
+  - company: "PolyAI"
+    ats: greenhouse
+    slug: "polyai"
+    vertical: gds_parity
+
+  - company: "Primer"
+    ats: ashby
+    slug: "primer"
+    vertical: gds_parity
+
+  - company: "LangChain"
+    ats: ashby
+    slug: "langchain"
+    vertical: gds_parity
+
+  - company: "PostHog"
+    ats: ashby
+    slug: "posthog"
+    vertical: gds_parity
+
+  - company: "incident.io"
+    ats: ashby
+    slug: "incident"
+    vertical: gds_parity
+
+  - company: "Supabase"
+    ats: ashby
+    slug: "supabase"
+    vertical: gds_parity
+
+  - company: "Grafana Labs"
+    ats: greenhouse
+    slug: "grafanalabs"
+    vertical: gds_parity
+
+  - company: "Databricks"
+    ats: greenhouse
+    slug: "databricks"
+    vertical: gds_parity
+
+  - company: "Vanta"
+    ats: ashby
+    slug: "vanta"
+    vertical: gds_parity
+
+  - company: "Celonis"
+    ats: greenhouse
+    slug: "celonis"
+    vertical: gds_parity
+
+  - company: "Intercom"
+    ats: greenhouse
+    slug: "intercom"
+    vertical: gds_parity
+
+  - company: "Fivetran"
+    ats: greenhouse
+    slug: "fivetran"
+    vertical: gds_parity
+
+  - company: "Scale AI"
+    ats: greenhouse
+    slug: "scaleai"
+    vertical: gds_parity
+
+  - company: "Figma"
+    ats: greenhouse
+    slug: "figma"
+    vertical: gds_parity
+
+  - company: "Vercel"
+    ats: greenhouse
+    slug: "vercel"
+    vertical: gds_parity
+
+  - company: "Attio"
+    ats: ashby
+    slug: "attio"
+    vertical: gds_parity
+
+  - company: "Contentful"
+    ats: greenhouse
+    slug: "contentful"
+    vertical: gds_parity
+
+  - company: "Dust"
+    ats: ashby
+    slug: "dust"
+    vertical: gds_parity
+
+  - company: "Airtable"
+    ats: greenhouse
+    slug: "airtable"
+    vertical: gds_parity
+
+  - company: "Notion"
+    ats: ashby
+    slug: "notion"
+    vertical: gds_parity
+
+  # --- Vertical 2: Junior / Early-Career UK AI, Tech & Fintech [15 boards] ---
+  - company: "Monzo"
+    ats: greenhouse
+    slug: "monzo"
+    vertical: junior_ai
+
+  - company: "Multiverse"
+    ats: ashby
+    slug: "multiverse"
+    vertical: junior_ai
+
+  - company: "Synthesia"
+    ats: ashby
+    slug: "synthesia"
+    vertical: junior_ai
+
+  - company: "Deliveroo"
+    ats: greenhouse
+    slug: "deliveroo"
+    vertical: junior_ai
+
+  - company: "GoCardless"
+    ats: greenhouse
+    slug: "gocardless"
+    vertical: junior_ai
+
+  - company: "Stripe"
+    ats: greenhouse
+    slug: "stripe"
+    vertical: junior_ai
+
+  - company: "Twilio"
+    ats: greenhouse
+    slug: "twilio"
+    vertical: junior_ai
+
+  - company: "Graphcore"
+    ats: greenhouse
+    slug: "graphcore"
+    vertical: junior_ai
+
+  - company: "Spotify"
+    ats: lever
+    slug: "spotify"
+    vertical: junior_ai
+
+  - company: "Palantir"
+    ats: lever
+    slug: "palantir"
+    vertical: junior_ai
+
+  - company: "Octopus Energy"
+    ats: lever
+    slug: "octoenergy"
+    vertical: junior_ai
+
+  - company: "Datadog"
+    ats: greenhouse
+    slug: "datadog"
+    vertical: junior_ai
+
+  - company: "Tide"
+    ats: greenhouse
+    slug: "tide"
+    vertical: junior_ai
+
+  - company: "Marshmallow"
+    ats: ashby
+    slug: "marshmallow"
+    vertical: junior_ai
+
+  - company: "Cloudflare"
+    ats: greenhouse
+    slug: "cloudflare"
+    vertical: junior_ai
+
+  # --- Vertical 3: AI-Native Startups (Product / Forward Deployed / Full-Stack AI) [25 boards] ---
+  - company: "ElevenLabs"
+    ats: ashby
+    slug: "elevenlabs"
+    vertical: ai_startup
+
+  - company: "Granola"
+    ats: ashby
+    slug: "granola"
+    vertical: ai_startup
+
+  - company: "Cohere"
+    ats: ashby
+    slug: "cohere"
+    vertical: ai_startup
+
+  - company: "Harvey"
+    ats: ashby
+    slug: "harvey"
+    vertical: ai_startup
+
+  - company: "Legora"
+    ats: ashby
+    slug: "legora"
+    vertical: ai_startup
+
+  - company: "Anthropic"
+    ats: greenhouse
+    slug: "anthropic"
+    vertical: ai_startup
+
+  - company: "Linear"
+    ats: ashby
+    slug: "linear"
+    vertical: ai_startup
+
+  - company: "Perplexity"
+    ats: ashby
+    slug: "perplexity"
+    vertical: ai_startup
+
+  - company: "Isomorphic Labs"
+    ats: greenhouse
+    slug: "isomorphiclabs"
+    vertical: ai_startup
+
+  - company: "Stability AI"
+    ats: greenhouse
+    slug: "stabilityai"
+    vertical: ai_startup
+
+  - company: "OpenAI"
+    ats: ashby
+    slug: "openai"
+    vertical: ai_startup
+
+  - company: "Sierra"
+    ats: ashby
+    slug: "sierra"
+    vertical: ai_startup
+
+  - company: "Helsing"
+    ats: greenhouse
+    slug: "helsing"
+    vertical: ai_startup
+
+  - company: "Lovable"
+    ats: ashby
+    slug: "lovable"
+    vertical: ai_startup
+
+  - company: "Glean"
+    ats: greenhouse
+    slug: "gleanwork"
+    vertical: ai_startup
+
+  - company: "Fireworks AI"
+    ats: ashby
+    slug: "fireworks"
+    vertical: ai_startup
+
+  - company: "Cognition"
+    ats: ashby
+    slug: "cognition"
+    vertical: ai_startup
+
+  - company: "Decagon"
+    ats: ashby
+    slug: "decagon"
+    vertical: ai_startup
+
+  - company: "Modal"
+    ats: ashby
+    slug: "modal"
+    vertical: ai_startup
+
+  - company: "Pleo"
+    ats: ashby
+    slug: "pleo"
+    vertical: ai_startup
+
+  - company: "Baseten"
+    ats: ashby
+    slug: "baseten"
+    vertical: ai_startup
+
+  - company: "DeepL"
+    ats: ashby
+    slug: "deepl"
+    vertical: ai_startup
+
+  - company: "Together AI"
+    ats: greenhouse
+    slug: "togetherai"
+    vertical: ai_startup
+
+  - company: "Poolside"
+    ats: ashby
+    slug: "poolside"
+    vertical: ai_startup
+
+  - company: "Replit"
+    ats: ashby
+    slug: "replit"
+    vertical: ai_startup

@@ -1,0 +1,158 @@
+"""Pydantic v2 configuration models and scheduling/cap controls for RegektAI."""
+
+from __future__ import annotations
+
+import math
+import os
+from datetime import date, datetime
+from pathlib import Path
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+import yaml
+from pydantic import BaseModel, Field, field_validator
+
+DayName = Literal["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+DAY_INDEX_TO_NAME: dict[int, DayName] = {
+    0: "Mon",
+    1: "Tue",
+    2: "Wed",
+    3: "Thu",
+    4: "Fri",
+    5: "Sat",
+    6: "Sun",
+}
+
+
+class ScheduleConfig(BaseModel):
+    enabled: bool = True
+    active_days: list[DayName] = Field(default_factory=lambda: ["Mon", "Tue", "Wed", "Thu", "Fri"])
+    run_times_uk: list[str] = Field(default_factory=lambda: ["05:00", "19:00"])
+    rest_until: date | None = None
+
+    def is_run_allowed(self, now_uk: datetime) -> tuple[bool, str]:
+        """Check enabled flag, resting period, and active day-of-week toggles."""
+        if not self.enabled:
+            return False, "Schedule is disabled (schedule.enabled=false)."
+        if self.rest_until is not None and now_uk.date() <= self.rest_until:
+            return False, f"Resting period active until {self.rest_until.isoformat()}."
+        today_name = DAY_INDEX_TO_NAME[now_uk.weekday()]
+        if today_name not in self.active_days:
+            return False, f"{today_name} is not enabled in active_days ({', '.join(self.active_days)})."
+        return True, f"Active run window ({today_name})."
+
+
+class FilteringConfig(BaseModel):
+    min_score_threshold: float = Field(default=63.0, ge=0.0, le=100.0)
+    daily_cap: int = Field(default=20, gt=1, lt=40)
+    morning_split_ratio: float = Field(default=0.5, gt=0.0, le=1.0)
+    allowed_locations: list[str] = Field(default_factory=lambda: ["London", "Bristol", "Cambridge", "Remote"])
+    send_if_empty: bool = True
+
+    def compute_slot_cap(self, slot: Literal["morning", "evening"], already_sent_today: int) -> int:
+        """Compute exact cap for morning vs. evening run, strictly honouring daily_cap."""
+        remaining = max(0, self.daily_cap - already_sent_today)
+        if remaining == 0:
+            return 0
+        if slot == "morning":
+            morning_target = max(1, math.floor(self.daily_cap * self.morning_split_ratio))
+            return min(remaining, morning_target)
+        # Evening run absorbs any unused morning carry-over up to daily_cap
+        return remaining
+
+
+class VerticalsConfig(BaseModel):
+    gds_parity: bool = True
+    junior_ai: bool = True
+    ai_startup: bool = True
+
+    def enabled_names(self) -> list[str]:
+        out: list[str] = []
+        if self.gds_parity:
+            out.append("gds_parity")
+        if self.junior_ai:
+            out.append("junior_ai")
+        if self.ai_startup:
+            out.append("ai_startup")
+        return out
+
+
+class LLMVerifierConfig(BaseModel):
+    provider: Literal["openai", "vertexai", "google-genai", "offline"] = "openai"
+    model: str = "gpt-6-luna"
+    thinking_budget: int = Field(default=512, ge=0, le=8192)
+    reasoning_effort: Literal["none", "low", "medium", "high"] = "medium"
+    enable_agent_audit: bool = True
+    min_raw_score_for_llm: float = Field(default=50.0, ge=0.0, le=100.0)
+    gcp_project: str | None = None
+    gcp_location: str = "global"
+
+
+class GmailTriageConfig(BaseModel):
+    enabled: bool = True
+    mark_confirmations_read: bool = True
+    mark_holding_updates_read: bool = True
+    mark_rejections_read: bool = True
+    min_confidence_to_mark_read: float = Field(default=0.85, ge=0.5, le=1.0)
+
+
+class StorageConfig(BaseModel):
+    backend: Literal["sqlite", "firestore"] = "sqlite"
+    sqlite_path: str = "data/private/regektai.db"
+    firestore_collection_prefix: str = "regektai"
+
+
+class RegektConfig(BaseModel):
+    recipient_name: str = "there"
+    recipient_email: str = "you@example.com"
+    timezone: str = "Europe/London"
+    schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
+    filtering: FilteringConfig = Field(default_factory=FilteringConfig)
+    verticals: VerticalsConfig = Field(default_factory=VerticalsConfig)
+    llm_verifier: LLMVerifierConfig = Field(default_factory=LLMVerifierConfig)
+    gmail_triage: GmailTriageConfig = Field(default_factory=GmailTriageConfig)
+    storage: StorageConfig = Field(default_factory=StorageConfig)
+
+    @field_validator("timezone")
+    @classmethod
+    def _validate_tz(cls, v: str) -> str:
+        ZoneInfo(v)
+        return v
+
+    def now_local(self) -> datetime:
+        return datetime.now(ZoneInfo(self.timezone))
+
+
+def load_dotenv_file(path: str | Path = ".env") -> None:
+    """Load KEY=VALUE pairs from a local gitignored .env file without overriding existing env vars."""
+    p = Path(path)
+    if not p.exists():
+        return
+    for raw_line in p.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = val
+
+
+def load_config(path: str | Path) -> RegektConfig:
+    """Load YAML config into validated RegektConfig, with optional .env and env-var overrides."""
+    load_dotenv_file()
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    if env_name := os.getenv("REGEKTAI_RECIPIENT_NAME"):
+        raw["recipient_name"] = env_name
+    if env_email := os.getenv("REGEKTAI_RECIPIENT_EMAIL"):
+        raw["recipient_email"] = env_email
+    return RegektConfig.model_validate(raw)
+
+
+def save_config(cfg: RegektConfig, path: str | Path) -> None:
+    """Persist RegektConfig cleanly to YAML."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    data = cfg.model_dump(mode="json")
+    p.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")

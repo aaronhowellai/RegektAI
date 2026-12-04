@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "regektai"
+version = "0.1.0"
+description = "Autonomous ATS rubric scorer, LLM false-KO verifier, fail-safe Gmail triage, and Apple-style digest mailer."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "jinja2>=3.1",
+    "google-genai>=1.0",
+]
+
+[project.optional-dependencies]
+openai = [
+    "openai>=1.70",
+]
+gmail = [
+    "google-api-python-client>=2.140",
+    "google-auth-oauthlib>=1.2",
+]
+eval = [
+    "plotly>=5.24",
+    "pandas>=2.2",
+    "nbformat>=5.10",
+    "ipykernel>=6.29",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+regekt = "regektai.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+regektai = ["templates/*.html"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

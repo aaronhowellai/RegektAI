@@ -1,0 +1,65 @@
+# RegektAI Example Configuration (SAFE TO COMMIT - NO PII)
+# Copy this file to config/local.yaml (gitignored) and customise with your details.
+
+recipient_name: "Your Name"
+recipient_email: "you@example.com"
+timezone: "Europe/London"
+
+schedule:
+  enabled: true
+  # Day-of-week tick boxes (Mon, Tue, Wed, Thu, Fri, Sat, Sun)
+  active_days:
+    - Mon
+    - Tue
+    - Wed
+    - Thu
+    - Fri
+  # Default twice-daily UK dispatch times
+  run_times_uk:
+    - "05:00"
+    - "19:00"
+  # Optional resting period (ISO YYYY-MM-DD); skips job digests until after this date
+  rest_until: null
+
+filtering:
+  # Minimum adjusted score (0-100) to include in the top matches section
+  min_score_threshold: 63.0
+  # Daily cap across all runs: strictly 1 < daily_cap < 40
+  daily_cap: 20
+  # Fraction of daily_cap allocated to the morning run (evening gets remainder + unused carry-over)
+  morning_split_ratio: 0.5
+  # Allowed UK locations (case-insensitive substring match)
+  allowed_locations:
+    - London
+    - Bristol
+    - Cambridge
+    - Remote
+  # Send a concise "No new matches" email when 0 roles exceed min_score_threshold
+  send_if_empty: true
+
+verticals:
+  gds_parity: true
+  junior_ai: true
+  ai_startup: true
+
+llm_verifier:
+  provider: "openai"
+  model: "gpt-6-luna"
+  reasoning_effort: "medium"
+  thinking_budget: 512
+  # Only invoke LLM verifier on JDs scoring >= this raw threshold or with potentially false KOs
+  min_raw_score_for_llm: 50.0
+  gcp_project: null
+  gcp_location: "global"
+
+gmail_triage:
+  enabled: true
+  mark_confirmations_read: true
+  mark_holding_updates_read: true
+  mark_rejections_read: true
+  # Hard fail-safe: emails below this confidence or flagged action-required are NEVER marked read
+  min_confidence_to_mark_read: 0.85
+
+storage:
+  backend: "sqlite" # "sqlite" (Phase 1 local) or "firestore" (Phase 2 GCP)
+  sqlite_path: "data/private/regektai.db"

@@ -1,0 +1,349 @@
+"""Phase 1 test suite for RegektAI config, dedup store, fail-safe triage, verifier, and Apple HTML mailer."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+from pydantic import ValidationError
+
+from regektai.agent_verifier import execute_agent_tool
+from regektai.config import FilteringConfig, GmailTriageConfig, LLMVerifierConfig, RegektConfig, ScheduleConfig, load_config
+from regektai.crawler import BoardTarget, parse_ashby_payload, parse_greenhouse_payload, parse_lever_payload
+from regektai.gmail_client import GmailClient
+from regektai.mailer import DigestMatchItem, DigestSkipItem, build_mime_message, render_apple_digest
+from regektai.profile import CandidateProfile
+from regektai.runlog import RunLogEntry, RunLogger
+from regektai.scorer import RawATSJob, is_uk_or_target_location, normalise_uk_location, score_raw_job
+from regektai.store import SQLiteStateStore, make_job_fingerprint
+from regektai.theme import EmailDesignTokens
+from regektai.triage import EmailCategory, EmailTriageResult, decide_triage_action, heuristic_classify_email
+from regektai.verifier import JobCandidate, resolve_verifier_mode, verify_job_offline
+
+
+def test_daily_cap_bounds_and_split() -> None:
+    with pytest.raises(ValidationError):
+        FilteringConfig(daily_cap=1)
+    with pytest.raises(ValidationError):
+        FilteringConfig(daily_cap=40)
+
+    cfg = FilteringConfig(daily_cap=20, morning_split_ratio=0.5)
+    assert cfg.compute_slot_cap("morning", already_sent_today=0) == 10
+    # If morning only sent 6, evening absorbs carry-over up to 20 total
+    assert cfg.compute_slot_cap("evening", already_sent_today=6) == 14
+    assert cfg.compute_slot_cap("evening", already_sent_today=20) == 0
+
+
+def test_schedule_active_days_and_resting_period() -> None:
+    tz = ZoneInfo("Europe/London")
+    sched = ScheduleConfig(active_days=["Mon", "Tue", "Wed", "Thu", "Fri"], rest_until=date(2026, 12, 28))
+
+    # During resting period (Monday 21 Dec 2026) -> blocked
+    allowed, reason = sched.is_run_allowed(datetime(2026, 12, 21, 5, 0, tzinfo=tz))
+    assert not allowed
+    assert "Resting period" in reason
+
+    # After resting period on Tuesday 29 Dec 2026 -> allowed
+    allowed, _ = sched.is_run_allowed(datetime(2026, 12, 29, 5, 0, tzinfo=tz))
+    assert allowed
+
+    # Saturday 2 Jan 2027 -> blocked by active_days
+    allowed, reason = sched.is_run_allowed(datetime(2027, 1, 2, 5, 0, tzinfo=tz))
+    assert not allowed
+    assert "Sat" in reason
+
+
+def test_sqlite_store_dedup_and_applied_exclusions(tmp_path) -> None:
+    store = SQLiteStateStore(tmp_path / "test.db")
+    store.mark_company_applied("Private Equity Insights Ltd", source="gmail")
+    assert store.is_company_applied("Private Equity Insights")
+    assert not store.is_company_applied("Completely New Startup")
+
+    fp1 = make_job_fingerprint("Acme AI Ltd", "Product Engineer", "https://ashby.com/1")
+    fp2 = make_job_fingerprint("Acme AI", "Product Engineer", "https://greenhouse.io/2")
+    assert fp1 == fp2  # Cross-board duplicate detection!
+
+    assert not store.is_job_seen(fp1, "https://ashby.com/1")
+    store.record_seen_job(fp1, "https://ashby.com/1", "Acme AI", "Product Engineer", 78.0, "APPLY_PRIORITY", True, "2026-12-04")
+    assert store.is_job_seen(fp2, "https://greenhouse.io/2")
+    assert store.count_sent_on_day("2026-12-04") == 1
+
+
+def test_failsafe_gmail_triage_never_marks_critical_or_low_conf_read() -> None:
+    cfg = GmailTriageConfig(min_confidence_to_mark_read=0.85)
+
+    # Routine confirmation -> label + mark read
+    conf = heuristic_classify_email("m1", "Plain <no-reply@ashbyhq.com>", "Thanks for applying to Plain!", "We received your application.")
+    act_conf = decide_triage_action(conf, cfg)
+    assert act_conf.label_to_add == "Confirmation"
+    assert act_conf.mark_as_read is True
+    assert act_conf.star_message is False
+
+    # Critical screening invite -> NEVER mark read + Star!
+    scr = heuristic_classify_email("m2", "Sarah <sarah@startup.ai>", "Intro chat", "We'd love to schedule a call via Calendly.")
+    act_scr = decide_triage_action(scr, cfg)
+    assert act_scr.label_to_add == "Screening"
+    assert act_scr.mark_as_read is False
+    assert act_scr.star_message is True
+
+    # Low-confidence confirmation -> fail-safe NEVER mark read!
+    low_conf = EmailTriageResult(
+        message_id="m3", company_name="UncertainCo", subject="Update",
+        category=EmailCategory.CONFIRMATION, is_action_required=False, confidence=0.70,
+    )
+    act_low = decide_triage_action(low_conf, cfg)
+    assert act_low.mark_as_read is False
+
+
+    # Non-job email (e.g. Google Cloud DNS notice) -> completely untouched
+    non_job = heuristic_classify_email(
+        "m4", "Google Cloud <CloudPlatform-noreply@google.com>",
+        "[Reminder] Cloud DNS is disabling full responses", "Update your DNS configuration.",
+    )
+    act_non_job = decide_triage_action(non_job, cfg)
+    assert non_job.category == EmailCategory.NON_JOB
+    assert act_non_job.label_to_add is None
+    assert act_non_job.mark_as_read is False
+    assert act_non_job.star_message is False
+
+    # Teamtailor sender cleaning
+    tt = heuristic_classify_email(
+        "m5", "Ricky Patel - Blue Light Card <ricky.patel@bluelightcard.teamtailor-mail.com>",
+        "We've received your application!", "",
+    )
+    assert tt.company_name == "Blue Light Card"
+    assert tt.category == EmailCategory.CONFIRMATION
+
+
+def test_offline_verifier_catches_false_and_hidden_kos() -> None:
+    # False-positive KO override
+    c_fp = JobCandidate(
+        company="GoodAI", title="AI Product Engineer", location="London", url="https://a",
+        vertical="ai_startup",
+        jd_text="Strong computer science fundamentals and Python. Nice to have: Go or Rust.",
+        raw_score=76.0, effective_score=35.0,
+        regex_ko_flags="CS/STEM Degree; Mandatory Stack Missing",
+        matched_skills="Python, GenAI/LLMs",
+    )
+    res_fp = verify_job_offline(c_fp)
+    assert res_fp.true_verdict == "APPLY_PRIORITY"
+    assert res_fp.adjusted_score >= 63.0
+    assert len(res_fp.false_positive_kos) == 2
+
+    # Hidden Oxbridge KO catch
+    c_hid = JobCandidate(
+        company="Agency", title="FDE", location="London", url="https://b",
+        vertical="junior_ai",
+        jd_text="Must have a 2.1 in STEM from an Oxbridge or Russell Group university.",
+        raw_score=72.0, effective_score=72.0,
+    )
+    res_hid = verify_job_offline(c_hid)
+    assert res_hid.true_verdict == "SKIP"
+    assert res_hid.hidden_kos
+
+
+def test_apple_html_digest_and_empty_state() -> None:
+    d_full = render_apple_digest(
+        slot_label="Morning",
+        run_date_uk="04 Dec 2026, 05:00 UK",
+        min_score=63.0,
+        daily_cap=20,
+        sent_today_total=1,
+        verticals=["gds_parity", "junior_ai", "ai_startup"],
+        matches=[
+            DigestMatchItem(
+                company="Blue Light Card", title="AI and Automation Engineer",
+                location="London", url="https://example.com/blc", vertical="gds_parity",
+                adjusted_score=85.0, yoe_requirement_read="No hard YoE gate",
+                one_line_fit_reason="Exact n8n + RAG + pgvector match.",
+                tech_stack="Python, n8n, RAG, PostgreSQL",
+            )
+        ],
+        skips=[DigestSkipItem(company="Agency", title="FDE", adjusted_score=30.0, skip_justification="Oxbridge gate")],
+        critical_alerts=[{"company_name": "Granola", "subject": "Founder intro call", "label_to_add": "Screening"}],
+        routine_triaged_count=4,
+    )
+    assert d_full.subject == "I’ve matched new roles to your profile."
+    assert "https://example.com/blc" in d_full.html_body
+    assert "AI and Automation Engineer &ndash; Blue Light Card, London" in d_full.html_body
+    assert "Python, n8n, RAG, PostgreSQL" in d_full.html_body
+    assert "rgb(0, 112, 201)" in d_full.html_body
+    assert "#2997ff" in d_full.html_body
+    assert "prefers-color-scheme: dark" in d_full.html_body
+    assert 'name="color-scheme" content="light dark"' in d_full.html_body
+    assert "mso-hide:all" in d_full.html_body
+    assert 'role="presentation"' in d_full.html_body
+    assert 'rel="noopener noreferrer"' in d_full.html_body
+    assert "word-break:break-word" in d_full.html_body
+    assert "Skipped this run" not in d_full.html_body
+    assert "Needs your attention" not in d_full.html_body
+    mime = build_mime_message("me@example.com", "you@example.com", d_full)
+    assert mime.get_content_type() == "multipart/alternative"
+
+    # Custom design tokens propagate cleanly into HTML
+    custom_tokens = EmailDesignTokens(
+        brand_name="CustomBrand",
+        role_scope="Apple",
+        container_width_px=640,
+        link_colour="#0055cc",
+        dark_link_colour="#5ac8fa",
+    )
+    d_custom = render_apple_digest(
+        slot_label="Morning", run_date_uk="04 Dec 2026, 05:00 UK", min_score=63.0,
+        daily_cap=20, sent_today_total=1, verticals=["gds_parity"],
+        matches=[
+            DigestMatchItem(
+                company="Acme", title="AI Engineer", location="London",
+                url="https://example.com/acme", vertical="gds_parity", adjusted_score=80.0,
+            )
+        ],
+        skips=[],
+        tokens=custom_tokens,
+    )
+    assert d_custom.subject == "I’ve matched Apple roles to your profile."
+    assert "CustomBrand" in d_custom.html_body
+    assert "width:640px" in d_custom.html_body
+    assert "#0055cc" in d_custom.html_body
+    assert "#5ac8fa" in d_custom.html_body
+
+    # Empty state
+    d_empty = render_apple_digest(
+        slot_label="Evening", run_date_uk="04 Dec 2026, 19:00 UK", min_score=63.0,
+        daily_cap=20, sent_today_total=0, verticals=["gds_parity"], matches=[], skips=[],
+    )
+    assert "No new roles matched" in d_empty.subject
+    assert "No new roles matched your criteria" in d_empty.html_body
+
+
+def test_example_config_loads_cleanly() -> None:
+    cfg = load_config("config/regektai.example.yaml")
+    assert cfg.filtering.min_score_threshold == 63.0
+    assert 1 < cfg.filtering.daily_cap < 40
+
+
+def test_gmail_client_triage_dry_run_payload() -> None:
+    cfg = GmailTriageConfig(min_confidence_to_mark_read=0.85)
+    client = GmailClient()
+
+    scr = heuristic_classify_email("m99", "Recruiter <r@ai.co>", "Intro call", "Let's schedule a call via Calendly")
+    act = decide_triage_action(scr, cfg)
+    plan = client.apply_triage_action(act, dry_run=True)
+    assert plan["dry_run"] is True
+    assert "STARRED" in plan["addLabelIds"]
+    assert "UNREAD" not in plan["removeLabelIds"]
+
+
+def test_ats_parsers_and_uk_location_filter() -> None:
+    b_ashby = BoardTarget(company="Acme", ats="ashby", slug="acme", vertical="ai_startup")
+    ashby_jobs = parse_ashby_payload(
+        b_ashby,
+        {"jobs": [{"title": "AI Engineer", "location": "London, UK", "jobUrl": "https://a/1", "descriptionHtml": "<p>Python &amp; RAG</p>"}]},
+    )
+    assert len(ashby_jobs) == 1
+    assert ashby_jobs[0].jd_text == "Python & RAG"
+
+    b_gh = BoardTarget(company="Beta", ats="greenhouse", slug="beta", vertical="junior_ai")
+    gh_jobs = parse_greenhouse_payload(
+        b_gh,
+        {"jobs": [{"title": "Software Engineer", "location": {"name": "Bristol, UK"}, "absolute_url": "https://g/1", "content": "<p>TypeScript</p>"}]},
+    )
+    assert len(gh_jobs) == 1
+    assert gh_jobs[0].location == "Bristol, UK"
+
+    b_lev = BoardTarget(company="Gamma", ats="lever", slug="gamma", vertical="gds_parity")
+    lev_jobs = parse_lever_payload(
+        b_lev,
+        [{"text": "Automation Engineer", "categories": {"location": "London"}, "hostedUrl": "https://l/1", "description": "<p>n8n</p>"}],
+    )
+    assert len(lev_jobs) == 1
+    assert "n8n" in lev_jobs[0].jd_text
+
+    assert is_uk_or_target_location("London, UK", ["london", "remote"])
+    assert not is_uk_or_target_location("San Francisco, CA (Remote - US)", ["london", "remote"])
+    assert not is_uk_or_target_location("San Francisco, CA / Remote", ["london", "remote"])
+    assert not is_uk_or_target_location("SF / NYC", ["london", "remote"])
+    assert not is_uk_or_target_location("Republic of Ireland (Remote)", ["london", "remote"])
+    assert not is_uk_or_target_location("Germany (Remote)", ["london", "remote"])
+    assert (
+        normalise_uk_location(
+            "United Kingdom, Dublin, Spain, United States, New York, Sofia, Germany, Poland, Boston"
+        )
+        == "United Kingdom"
+    )
+    assert (
+        normalise_uk_location("United Kingdom, Ireland, London, Madrid, Amsterdam, Remote")
+        == "London / Remote"
+    )
+
+
+def test_rubric_scorer_and_run_logger(tmp_path) -> None:
+    profile = CandidateProfile()
+    raw = RawATSJob(
+        company="GoodStartup",
+        title="AI & Automation Engineer",
+        location="London / Remote",
+        url="https://example.com/1",
+        vertical="gds_parity",
+        ats_source="ashby",
+        jd_text="Build Python, TypeScript, React, n8n workflows, RAG with PostgreSQL and FastAPI REST APIs.",
+    )
+    cand = score_raw_job(raw, profile)
+    assert cand.raw_score >= 75.0
+    assert cand.effective_score == cand.raw_score
+    assert "Python" in cand.matched_skills
+    assert "n8n" in cand.matched_skills
+
+    log_file = tmp_path / "runs.jsonl"
+    logger = RunLogger(log_file)
+    logger.append(
+        RunLogEntry(
+            run_id="r1", slot="morning", mode="dry_run_live_crawl", fingerprint="fp1",
+            company=cand.company, title=cand.title, location=cand.location, vertical=cand.vertical,
+            url=cand.url, raw_score=cand.raw_score, effective_score=cand.effective_score,
+            regex_ko_flags=cand.regex_ko_flags, matched_skills=cand.matched_skills,
+            verifier_mode="offline", verdict="APPLY_PRIORITY", adjusted_score=cand.effective_score,
+            included_in_digest=True,
+        )
+    )
+    lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 1
+    assert "GoodStartup" in lines[0]
+
+
+def test_openai_luna_verifier_mode_resolution(monkeypatch) -> None:
+    cfg_low = LLMVerifierConfig(provider="openai", model="gpt-6-luna", reasoning_effort="low")
+    cfg_med = LLMVerifierConfig(provider="openai", model="gpt-6-luna", reasoning_effort="medium")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert resolve_verifier_mode(cfg_low) == ("offline", None)
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-placeholder")
+    assert resolve_verifier_mode(cfg_low) == ("openai", None)
+    assert resolve_verifier_mode(cfg_med) == ("openai", None)
+    assert cfg_low.reasoning_effort == "low"
+    assert cfg_med.reasoning_effort == "medium"
+
+
+def test_stage2b_agent_tools(tmp_path) -> None:
+    cv_file = tmp_path / "cv.txt"
+    cv_file.write_text("1.5 years commercial Python & n8n experience.", encoding="utf-8")
+    profile = CandidateProfile(cv_path=str(cv_file))
+    store = SQLiteStateStore(tmp_path / "state.db")
+    store.mark_company_applied("AlreadyAppliedCo", source="test")
+    cand = JobCandidate(
+        company="AlreadyAppliedCo",
+        title="AI Engineer",
+        location="London",
+        url="https://example.com/1",
+        vertical="ai_startup",
+        jd_text="Line 1: Fun team.\nLine 2: Requires 5+ years of experience in Go.\nLine 3: London hybrid.",
+        raw_score=75.0,
+        effective_score=75.0,
+    )
+
+    jd_hit = execute_agent_tool("search_full_jd", '{"keywords": "years, london"}', candidate=cand, profile=profile, store=store)
+    assert "5+ years" in jd_hit
+    cv_hit = execute_agent_tool("read_candidate_cv", "{}", candidate=cand, profile=profile, store=store)
+    assert "1.5 years" in cv_hit
+    hist_hit = execute_agent_tool("check_company_history", '{"company": "AlreadyAppliedCo"}', candidate=cand, profile=profile, store=store)
+    assert "already_applied=True" in hist_hit

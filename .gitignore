@@ -1,0 +1,48 @@
+# ==========================================
+# RegektAI - Strict PII & Secrets .gitignore
+# ==========================================
+
+# Local secrets & credentials (NEVER commit)
+.env
+.env.*
+!.env.example
+*credentials*.json
+*oauth*.json
+*secret*.json
+tokens/
+.gmail-mcp/
+
+# Private candidate configs, CVs, and personal datasets
+config/local*.yaml
+config/local*.yml
+config/candidate_profile.yaml
+data/private/
+data/sourced/
+*.pdf
+*.docx
+
+# Local runtime databases & email previews
+*.db
+*.sqlite
+*.sqlite3
+output/
+preview/
+.cache/
+
+# Python / Packaging / Testing
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+
+# macOS / Editors
+.DS_Store
+.vscode/
+.idea/

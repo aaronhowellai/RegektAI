@@ -1,0 +1,415 @@
+"""Command-line interface for RegektAI (local testing, config controls, and scheduled runs)."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date
+from pathlib import Path
+
+from regektai.agent_verifier import audit_job_with_agent
+from regektai.config import RegektConfig, load_config, save_config
+from regektai.crawler import crawl_boards, load_board_registry
+from regektai.gmail_client import GmailClient, GmailClientError
+from regektai.mailer import DigestMatchItem, DigestSkipItem, render_apple_digest, write_preview_html
+from regektai.profile import load_candidate_profile
+from regektai.runlog import RunLogEntry, RunLogger
+from regektai.scorer import score_raw_job
+from regektai.store import SQLiteStateStore, make_job_fingerprint
+from regektai.triage import decide_triage_action, heuristic_classify_email
+from regektai.verifier import JobCandidate, resolve_verifier_mode, verify_job_with_gemini
+
+SAMPLE_CANDIDATES = [
+    JobCandidate(
+        company="Example AI Startup",
+        title="AI & Automation Engineer",
+        location="London / UK Remote",
+        url="https://jobs.ashbyhq.com/example/ai-automation-engineer",
+        vertical="gds_parity",
+        jd_text="Build n8n workflows, Python REST APIs, RAG with pgvector, and LLM agents. No minimum years required.",
+        raw_score=78.5,
+        effective_score=78.5,
+        matched_skills="Python, REST APIs, n8n, GenAI/LLMs, PostgreSQL",
+    ),
+    JobCandidate(
+        company="Example Lab",
+        title="Product Engineer (AI-Native)",
+        location="London",
+        url="https://jobs.ashbyhq.com/example-lab/product-engineer",
+        vertical="ai_startup",
+        jd_text="Computer science fundamentals helpful; React, TypeScript, Python. Nice to have: Go or Rust.",
+        raw_score=74.0,
+        effective_score=44.0,
+        regex_ko_flags="CS/STEM Degree; Mandatory Stack Missing",
+        regex_ko_evidence="CS/STEM degree | Mandatory stack missing: Go, Rust",
+        matched_skills="Python, React, GenAI/LLMs",
+    ),
+    JobCandidate(
+        company="Example Trading Agency",
+        title="Forward Deployed Engineer",
+        location="London",
+        url="https://example.com/oxbridge-fde",
+        vertical="junior_ai",
+        jd_text="Must hold a 2.1 in STEM from Oxbridge or Russell Group university. £150k.",
+        raw_score=70.7,
+        effective_score=70.7,
+        matched_skills="Python, React, AWS",
+    ),
+]
+
+
+def _resolve_config(config_path: str | None) -> tuple[RegektConfig, Path]:
+    if config_path:
+        p = Path(config_path)
+        return load_config(p), p
+    local = Path("config/local.yaml")
+    if local.exists():
+        return load_config(local), local
+    example = Path("config/regektai.example.yaml")
+    if example.exists():
+        return load_config(example), example
+    return RegektConfig(), local
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    cfg, _ = _resolve_config(args.config)
+    now_uk = cfg.now_local()
+    allowed, reason = cfg.schedule.is_run_allowed(now_uk)
+    if not allowed and not args.force:
+        print(f"[SKIPPED RUN] {reason}")
+        return 0
+
+    store = SQLiteStateStore(cfg.storage.sqlite_path)
+    day_uk = now_uk.date().isoformat()
+    already_sent = store.count_sent_on_day(day_uk)
+    slot_cap = cfg.filtering.compute_slot_cap(args.slot, already_sent)
+
+    # Demo Stage 0 triage in --dry-run mode
+    critical_alerts = []
+    routine_count = 0
+    if args.dry_run:
+        sample_emails = [
+            ("msg-1", "Plain Hiring Team <no-reply@ashbyhq.com>", "Thank you for applying to Plain!", "Thanks for applying."),
+            ("msg-2", "Founder <founder@exampleai.com>", "Quick 15 min intro chat?", "Love your work - can we schedule a call?"),
+        ]
+        for mid, sender, subj, body in sample_emails:
+            res = heuristic_classify_email(mid, sender, subj, body)
+            act = decide_triage_action(res, cfg.gmail_triage)
+            if act.star_message:
+                critical_alerts.append(act.model_dump())
+            elif act.mark_as_read:
+                routine_count += 1
+
+    matches: list[DigestMatchItem] = []
+    skips: list[DigestSkipItem] = []
+    log_entries: list[RunLogEntry] = []
+
+    profile = load_candidate_profile(args.profile)
+    run_id = f"{day_uk}-{args.slot}-{uuid.uuid4().hex[:6]}"
+    if args.provider:
+        cfg.llm_verifier.provider = args.provider
+    if args.model:
+        cfg.llm_verifier.model = args.model
+    if args.reasoning_effort:
+        cfg.llm_verifier.reasoning_effort = args.reasoning_effort
+    if args.offline:
+        cfg.llm_verifier.provider = "offline"
+    if args.no_agent_audit:
+        cfg.llm_verifier.enable_agent_audit = False
+    verifier_mode, _ = resolve_verifier_mode(cfg.llm_verifier)
+    verifier_tag = (
+        f"{verifier_mode}:{cfg.llm_verifier.model}:{cfg.llm_verifier.reasoning_effort}"
+        if verifier_mode == "openai"
+        else f"{verifier_mode}:{cfg.llm_verifier.model}" if verifier_mode != "offline" else "offline"
+    )
+    run_mode = "dry_run_live_crawl" if (args.dry_run and args.live_crawl) else ("dry_run_sample" if args.dry_run else "live")
+
+    skipped_applied_count = 0
+    crawl_errors: list[str] = []
+    if args.empty:
+        candidates: list[JobCandidate] = []
+    elif args.live_crawl:
+        boards = load_board_registry(args.boards)
+        raw_jobs, crawl_errors = crawl_boards(
+            boards,
+            enabled_verticals=cfg.verticals.enabled_names(),
+            profile=profile,
+            allowed_locations=cfg.filtering.allowed_locations,
+        )
+        candidates = []
+        seen_fps: set[str] = set()
+        for rj in raw_jobs:
+            if store.is_company_applied(rj.company):
+                skipped_applied_count += 1
+                continue
+            fp = make_job_fingerprint(rj.company, rj.title, rj.url)
+            if fp in seen_fps:
+                continue
+            seen_fps.add(fp)
+            if not args.dry_run and store.is_job_seen(fp, rj.url):
+                continue
+            scored = score_raw_job(rj, profile)
+            if scored.raw_score >= cfg.llm_verifier.min_raw_score_for_llm:
+                candidates.append(scored)
+        candidates.sort(key=lambda c: (c.effective_score, c.raw_score), reverse=True)
+    else:
+        candidates = SAMPLE_CANDIDATES
+
+    eligible: list[tuple[JobCandidate, str]] = []
+    for c in candidates:
+        fp = make_job_fingerprint(c.company, c.title, c.url)
+        if not args.dry_run and (store.is_company_applied(c.company) or store.is_job_seen(fp, c.url)):
+            continue
+        eligible.append((c, fp))
+
+    def _verify_stage2(cand: JobCandidate) -> tuple[object, list[str]]:
+        ver = verify_job_with_gemini(cand, cfg.llm_verifier, profile=profile)
+        tools_used: list[str] = []
+        if (
+            verifier_mode == "openai"
+            and cfg.llm_verifier.enable_agent_audit
+            and ver.true_verdict != "SKIP"
+            and ver.adjusted_score >= cfg.filtering.min_score_threshold
+        ):
+            ver, tools_used = audit_job_with_agent(
+                cand, ver, cfg.llm_verifier, profile=profile, store=store
+            )
+        return ver, tools_used
+
+    verified_pairs: list[tuple[JobCandidate, str, object, list[str]]] = []
+    max_llm_workers = 1 if verifier_mode == "offline" else min(12, max(1, len(eligible)))
+    with ThreadPoolExecutor(max_workers=max_llm_workers) as pool:
+        futs = {
+            pool.submit(_verify_stage2, c): (c, fp)
+            for c, fp in eligible
+        }
+        for fut in as_completed(futs):
+            c, fp = futs[fut]
+            ver, tools_used = fut.result()
+            verified_pairs.append((c, fp, ver, tools_used))
+
+    scored_matches: list[tuple[JobCandidate, DigestMatchItem, str, object, list[str]]] = []
+    for c, fp, ver, tools_used in verified_pairs:
+        if ver.true_verdict != "SKIP" and ver.adjusted_score >= cfg.filtering.min_score_threshold:  # type: ignore[attr-defined]
+            item = DigestMatchItem(
+                company=c.company,
+                title=c.title,
+                location=c.location,
+                url=c.url,
+                vertical=c.vertical,
+                adjusted_score=ver.adjusted_score,  # type: ignore[attr-defined]
+                yoe_requirement_read=ver.yoe_requirement_read,  # type: ignore[attr-defined]
+                one_line_fit_reason=ver.one_line_fit_reason,  # type: ignore[attr-defined]
+                tech_stack=c.matched_skills,
+                false_positive_kos=ver.false_positive_kos,  # type: ignore[attr-defined]
+            )
+            scored_matches.append((c, item, fp, ver, tools_used))
+        else:
+            skip_reason = ver.skip_justification or f"Score {ver.adjusted_score:.1f} < {cfg.filtering.min_score_threshold:.1f}"  # type: ignore[attr-defined]
+            skips.append(
+                DigestSkipItem(
+                    company=c.company,
+                    title=c.title,
+                    adjusted_score=ver.adjusted_score,  # type: ignore[attr-defined]
+                    skip_justification=skip_reason,
+                )
+            )
+            log_entries.append(
+                RunLogEntry(
+                    run_id=run_id,
+                    slot=args.slot,
+                    mode=run_mode,
+                    fingerprint=fp,
+                    company=c.company,
+                    title=c.title,
+                    location=c.location,
+                    vertical=c.vertical,
+                    url=c.url,
+                    raw_score=c.raw_score,
+                    effective_score=c.effective_score,
+                    regex_ko_flags=c.regex_ko_flags,
+                    matched_skills=c.matched_skills,
+                    verifier_mode=verifier_tag,
+                    verdict=ver.true_verdict,  # type: ignore[attr-defined]
+                    adjusted_score=ver.adjusted_score,  # type: ignore[attr-defined]
+                    false_positive_kos=ver.false_positive_kos,  # type: ignore[attr-defined]
+                    hidden_kos=ver.hidden_kos,  # type: ignore[attr-defined]
+                    agent_tools_used=tools_used,
+                    skip_justification=skip_reason,
+                    included_in_digest=False,
+                )
+            )
+
+    scored_matches.sort(key=lambda tup: tup[1].adjusted_score, reverse=True)
+    for idx, (c, item, fp, ver, tools_used) in enumerate(scored_matches):
+        included = idx < slot_cap
+        if included:
+            matches.append(item)
+        log_entries.append(
+            RunLogEntry(
+                run_id=run_id,
+                slot=args.slot,
+                mode=run_mode,
+                fingerprint=fp,
+                company=c.company,
+                title=c.title,
+                location=c.location,
+                vertical=c.vertical,
+                url=c.url,
+                raw_score=c.raw_score,
+                effective_score=c.effective_score,
+                regex_ko_flags=c.regex_ko_flags,
+                matched_skills=c.matched_skills,
+                verifier_mode=verifier_tag,
+                verdict=ver.true_verdict,  # type: ignore[attr-defined]
+                adjusted_score=ver.adjusted_score,  # type: ignore[attr-defined]
+                false_positive_kos=ver.false_positive_kos,  # type: ignore[attr-defined]
+                hidden_kos=ver.hidden_kos,  # type: ignore[attr-defined]
+                agent_tools_used=tools_used,
+                skip_justification="" if included else f"Capped at slot_cap={slot_cap}",
+                included_in_digest=included,
+            )
+        )
+
+    if args.log_run and log_entries:
+        RunLogger(args.log_path).append_many(log_entries)
+
+    if not matches and not cfg.filtering.send_if_empty:
+        print("[NO EMAIL] 0 matches and send_if_empty=false.")
+        return 0
+
+    digest = render_apple_digest(
+        recipient_name=cfg.recipient_name,
+        slot_label="Morning" if args.slot == "morning" else "Evening",
+        run_date_uk=now_uk.strftime("%d %b %Y, %H:%M UK"),
+        min_score=cfg.filtering.min_score_threshold,
+        daily_cap=cfg.filtering.daily_cap,
+        sent_today_total=already_sent + len(matches),
+        verticals=cfg.verticals.enabled_names(),
+        matches=matches,
+        skips=skips,
+        critical_alerts=critical_alerts,
+        routine_triaged_count=routine_count,
+    )
+
+    out_file = write_preview_html(digest, args.preview_out)
+    print(f"Subject: {digest.subject}")
+    print(
+        f"Mode: {run_mode} | Verifier: {verifier_tag} | Matches: {len(matches)} (slot cap: {slot_cap}) | "
+        f"Skips: {len(skips)} | Skipped Applied Cos: {skipped_applied_count}"
+    )
+    if crawl_errors:
+        print(f"Board warnings ({len(crawl_errors)}): {'; '.join(crawl_errors[:4])}")
+    print(f"HTML preview written to: {out_file.resolve()}")
+
+    if args.send_test:
+        try:
+            gmail = GmailClient()
+            msg_id = gmail.send_digest(sender=cfg.recipient_email, recipient=cfg.recipient_email, digest=digest)
+            print(f"Live test email sent to {cfg.recipient_email} (Gmail message ID: {msg_id})")
+        except GmailClientError as exc:
+            print(f"[GMAIL SEND SKIPPED] {exc}")
+            return 1
+    return 0
+
+
+def cmd_triage(args: argparse.Namespace) -> int:
+    cfg, _ = _resolve_config(args.config)
+    store = SQLiteStateStore(cfg.storage.sqlite_path)
+    try:
+        gmail = GmailClient()
+        messages = gmail.search_messages(query=args.query, max_results=args.max_results)
+    except GmailClientError as exc:
+        print(f"[GMAIL TRIAGE UNAVAILABLE] {exc}")
+        return 1
+
+    print(f"Stage 0 Triage ({'DRY-RUN' if args.dry_run else 'LIVE'}): {len(messages)} message(s) for query: {args.query}")
+    for msg in messages:
+        res = heuristic_classify_email(msg.message_id, msg.sender, msg.subject, msg.body_text or msg.snippet)
+        act = decide_triage_action(res, cfg.gmail_triage)
+        plan = gmail.apply_triage_action(act, dry_run=args.dry_run)
+        if act.sync_to_applied_companies and args.seed_applied:
+            store.mark_company_applied(act.company_name, source="gmail_triage")
+        print(
+            f"  [{res.category.value.upper():14s}] {act.company_name[:28]:28s} | "
+            f"read={str(act.mark_as_read):5s} star={str(act.star_message):5s} | {plan['reason']}"
+        )
+    return 0
+
+
+def cmd_config(args: argparse.Namespace) -> int:
+    cfg, path = _resolve_config(args.config)
+    if args.action == "show":
+        print(cfg.model_dump_json(indent=2))
+        return 0
+
+    if args.name is not None:
+        cfg.recipient_name = args.name
+    if args.email is not None:
+        cfg.recipient_email = args.email
+    if args.min_score is not None:
+        cfg.filtering.min_score_threshold = args.min_score
+    if args.daily_cap is not None:
+        cfg.filtering.daily_cap = args.daily_cap
+    if args.days is not None:
+        cfg.schedule.active_days = [d.strip() for d in args.days.split(",") if d.strip()]  # type: ignore[assignment]
+    if args.rest_until is not None:
+        cfg.schedule.rest_until = None if args.rest_until.lower() == "none" else date.fromisoformat(args.rest_until)
+
+    target = Path(args.config) if args.config else Path("config/local.yaml")
+    save_config(cfg, target)
+    print(f"Saved updated config to: {target.resolve()}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="regekt", description="RegektAI Autonomous Job Hunter CLI")
+    parser.add_argument("--config", default=None, help="Path to YAML config (defaults to config/local.yaml)")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_run = sub.add_parser("run", help="Run a digest cycle")
+    p_run.add_argument("--slot", choices=["morning", "evening"], default="morning")
+    p_run.add_argument("--dry-run", action="store_true", help="Run without sending email or mutating seen_jobs")
+    p_run.add_argument("--offline", action="store_true", help="Force deterministic offline verifier (no LLM calls)")
+    p_run.add_argument("--provider", choices=["vertexai", "openai", "google-genai", "offline"], default=None, help="Override LLM verifier provider")
+    p_run.add_argument("--model", default=None, help="Override LLM model ID (e.g. gpt-6-luna, gemini-3.8-flash)")
+    p_run.add_argument("--reasoning-effort", choices=["none", "low", "medium", "high"], default=None, help="Reasoning effort for OpenAI models (low/medium)")
+    p_run.add_argument("--no-agent-audit", action="store_true", help="Disable Stage 2b OpenAI tool-calling agent audit loop")
+    p_run.add_argument("--live-crawl", action="store_true", help="Fetch live UK jobs from config/boards.yaml")
+    p_run.add_argument("--boards", default="config/boards.yaml", help="Path to ATS boards registry YAML")
+    p_run.add_argument("--profile", default=None, help="Path to candidate profile YAML")
+    p_run.add_argument("--log-run", action="store_true", default=True, help="Append evaluated jobs to JSONL run log")
+    p_run.add_argument("--no-log-run", action="store_false", dest="log_run", help="Disable JSONL run logging")
+    p_run.add_argument("--log-path", default="data/private/logs/runs.jsonl", help="Path to append-only JSONL run log")
+    p_run.add_argument("--empty", action="store_true", help="Simulate a 0-match run to test empty digest email")
+    p_run.add_argument("--force", action="store_true", help="Bypass schedule/resting-period guard")
+    p_run.add_argument("--send-test", action="store_true", help="Send rendered digest to recipient_email via Gmail API")
+    p_run.add_argument("--preview-out", default="output/digest_preview.html")
+    p_run.set_defaults(func=cmd_run)
+
+    p_triage = sub.add_parser("triage", help="Run Stage 0 fail-safe Gmail triage")
+    p_triage.add_argument("--dry-run", action="store_true", default=True, help="Report planned triage actions without modifying Gmail")
+    p_triage.add_argument("--live", action="store_false", dest="dry_run", help="Apply labels/stars/read state to Gmail")
+    p_triage.add_argument("--query", default="newer_than:2d", help="Gmail search query")
+    p_triage.add_argument("--max-results", type=int, default=30)
+    p_triage.add_argument("--seed-applied", action="store_true", help="Seed local SQLite applied_companies table from matched emails")
+    p_triage.set_defaults(func=cmd_triage)
+
+    p_cfg = sub.add_parser("config", help="View or update schedule/filtering controls")
+    p_cfg.add_argument("action", choices=["show", "set"])
+    p_cfg.add_argument("--name", type=str, default=None, help="Recipient first/display name")
+    p_cfg.add_argument("--email", type=str, default=None, help="Recipient email address")
+    p_cfg.add_argument("--min-score", type=float, default=None)
+    p_cfg.add_argument("--daily-cap", type=int, default=None)
+    p_cfg.add_argument("--days", type=str, default=None, help="Comma-separated active days, e.g. Mon,Tue,Wed,Thu,Fri")
+    p_cfg.add_argument("--rest-until", type=str, default=None, help="ISO YYYY-MM-DD or 'none' to clear")
+    p_cfg.set_defaults(func=cmd_config)
+
+    args = parser.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html dir="ltr" lang="en">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <title>{{ subject }}</title>
+  <style type="text/css" media="all">
+    :root {
+      color-scheme: light dark;
+      supported-color-schemes: light dark;
+    }
+
+    @media screen and (max-device-width: {{ tokens.mobile_breakpoint_px }}px),
+    screen and (max-width: {{ tokens.mobile_breakpoint_px }}px) {
+      .content,
+      .footer {
+        width: {{ tokens.mobile_width_px }}px !important;
+      }
+      .main-content {
+        padding-top: {{ tokens.main_padding_top_mobile }} !important;
+      }
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .email-body,
+      .wrapper {
+        background-color: {{ tokens.dark_bg_page }} !important;
+      }
+      .brand-header,
+      .main-content {
+        color: {{ tokens.dark_text_primary }} !important;
+      }
+      .role-link {
+        color: {{ tokens.dark_link_colour }} !important;
+      }
+      .role-stack {
+        color: {{ tokens.dark_text_muted }} !important;
+      }
+      .footer-wrapper {
+        background-color: {{ tokens.dark_bg_footer }} !important;
+      }
+      .footer-text {
+        color: {{ tokens.dark_text_muted }} !important;
+      }
+      .footer-brand {
+        color: {{ tokens.dark_text_subtle }} !important;
+      }
+    }
+  </style>
+</head>
+<body class="email-body" style="padding:0; margin:0; height:100% !important; width:100% !important; background-color:{{ tokens.bg_page }};" dir="ltr">
+  <!-- Hidden inbox preheader -->
+  <div style="display:none; font-size:1px; color:{{ tokens.bg_page }}; line-height:1px; max-height:0px; max-width:0px; opacity:0; overflow:hidden; mso-hide:all;">
+    {{ preheader }}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+
+  <table class="wrapper" role="presentation" border="0" cellpadding="0" cellspacing="0" style="width:100% !important; background-color:{{ tokens.bg_page }}; margin:0; padding:0; border-collapse:collapse; text-align:start;">
+    <tr>
+      <td class="wrapper-content" style="padding:0px 0px {{ tokens.wrapper_padding_bottom }} 0px;">
+        <table class="content" role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="width:{{ tokens.container_width_px }}px; margin:auto;" width="{{ tokens.container_width_px }}">
+          <tr>
+            <td class="brand-header" style="padding-top:{{ tokens.brand_padding_top }}; text-align:start; font-family:{{ tokens.brand_font_family }}; font-size:{{ tokens.brand_font_size }}; font-weight:{{ tokens.brand_font_weight }}; color:{{ tokens.text_primary }}; letter-spacing:{{ tokens.brand_letter_spacing }};" dir="ltr">
+              {{ tokens.brand_name }}
+            </td>
+          </tr>
+          <tr>
+            <td class="main-content" style="padding-top:{{ tokens.main_padding_top }}; color:{{ tokens.text_primary }}; font-size:{{ tokens.body_font_size }}; line-height:{{ tokens.body_line_height }}; text-align:start; font-family:{{ tokens.font_family }};" dir="ltr">
+              <p style="font-size:{{ tokens.greeting_font_size }}; margin:0 0 {{ tokens.paragraph_margin_bottom }} 0; padding:0;">
+                Hi {{ recipient_name }},
+              </p>
+
+              {% if matches %}
+              <p style="margin:0 0 {{ tokens.paragraph_margin_bottom }} 0; padding:0;">
+                The following role{% if matches|length != 1 %}s{% endif %} match the criteria you selected.
+              </p>
+              <p style="margin:0 0 {{ tokens.paragraph_margin_bottom }} 0; padding:0;">
+                Use the link(s) below to view the role(s) in detail and apply directly.
+              </p>
+
+              {% for item in matches %}
+              <div style="margin:0 0 {{ tokens.item_margin_bottom }} 0;">
+                <p style="margin:0; padding:0; word-break:break-word; overflow-wrap:break-word;">
+                  <a class="role-link" style="text-decoration:{{ tokens.link_decoration }}; color:{{ tokens.link_colour }};" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }} &ndash; {{ item.company }}, {{ item.location }}</a>
+                </p>
+                {% if item.tech_stack %}
+                <p class="role-stack" style="margin:{{ tokens.subline_margin_top }} 0 0 0; padding:0; font-size:{{ tokens.subline_font_size }}; line-height:{{ tokens.subline_line_height }}; color:{{ tokens.text_muted }}; word-break:break-word; overflow-wrap:break-word;">
+                  {{ item.tech_stack }}
+                </p>
+                {% endif %}
+              </div>
+              {% endfor %}
+              {% else %}
+              <p style="margin:0 0 {{ tokens.paragraph_margin_bottom }} 0; padding:0;">
+                No new roles matched your criteria since the last update.
+              </p>
+              {% endif %}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td class="footer-wrapper" style="background-color:{{ tokens.bg_footer }}; padding:{{ tokens.footer_padding }};">
+        <table class="footer" role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="width:{{ tokens.container_width_px }}px; margin:auto;" width="{{ tokens.container_width_px }}">
+          <tr>
+            <td class="footer-text" style="color:{{ tokens.text_muted }}; font-size:{{ tokens.footer_font_size }}; line-height:{{ tokens.footer_line_height }}; font-family:{{ tokens.font_family }};">
+              <p style="margin:0 0 {{ tokens.footer_paragraph_margin_bottom }} 0; padding:0;">
+                Please do not reply to this message; it was automatically generated.
+              </p>
+              <p class="footer-brand" style="color:{{ tokens.text_subtle }}; font-family:{{ tokens.brand_font_family }}; font-size:{{ tokens.footer_brand_font_size }}; line-height:{{ tokens.footer_brand_line_height }}; margin:0 0 {{ tokens.footer_brand_margin_bottom }} 0; padding:0;">
+                {{ tokens.brand_name }}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

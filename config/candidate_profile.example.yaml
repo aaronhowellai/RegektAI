@@ -1,0 +1,18 @@
+# RegektAI Example Candidate Profile (SAFE TO COMMIT - NO PII)
+# Copy to config/candidate_profile.yaml (gitignored) and tailor to your stack & constraints.
+
+summary: >-
+  Early-career AI & Full-Stack Software Engineer building production Python/TypeScript web apps,
+  LLM agents, RAG pipelines, and workflow automations (n8n, REST APIs, PostgreSQL, GCP).
+
+max_yoe_required: 3
+has_cs_degree: false
+has_security_clearance: false
+
+allowed_locations:
+  - london
+  - bristol
+  - cambridge
+  - uk
+  - united kingdom
+  - remote
