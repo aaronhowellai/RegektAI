@@ -135,7 +135,7 @@ export function App() {
 
             <div className="kpi-grid">
               <article className="surface-card">
-                <div className="kpi-label">Cost per 100 JDs</div>
+                <div className="kpi-label">Cost per 100 jobs</div>
                 <div className="kpi-value mono" data-testid="kpi-cost">
                   {formatCostPer100(metrics.lead_cost_per_100_usd, currency, metrics.fx_usd_to_gbp)}
                 </div>
@@ -184,7 +184,7 @@ export function App() {
           <section id="sources" aria-labelledby="sources-heading">
             <div className="band-header">
               <span className="band-kicker">Distribution &amp; Provenance</span>
-              <h2 id="sources-heading">Where JDs come from</h2>
+              <h2 id="sources-heading">Where jobs come from</h2>
               <p className="band-lead">
                 Breakdown across the three target verticals and verified public ATS endpoints.
               </p>
@@ -196,8 +196,8 @@ export function App() {
                   <h3>Distribution by vertical</h3>
                   <span className="card-sub mono">
                     {metrics.total_returned_jds > 0
-                      ? `${metrics.total_returned_jds} returned`
-                      : `${metrics.total_boards} boards`}
+                      ? `${metrics.total_returned_jds} ${metrics.total_returned_jds === 1 ? "job" : "jobs"} returned`
+                      : `${metrics.total_boards} ${metrics.total_boards === 1 ? "board" : "boards"}`}
                   </span>
                 </div>
 
@@ -421,7 +421,7 @@ export function App() {
                         <th>Gate F1</th>
                         <th>Hard-KO Leak</th>
                         <th>Schema OK</th>
-                        <th>Cost / 100 ({currency})</th>
+                        <th>Cost / 100 jobs ({currency})</th>
                         <th>P95 Latency</th>
                       </tr>
                     </thead>
