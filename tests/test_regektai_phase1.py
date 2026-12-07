@@ -663,3 +663,26 @@ def test_circuit_breaker_failover_to_openrouter_backup(monkeypatch) -> None:
     assert tag3 == "openrouter:meta/muse-ember:low"
     assert primary_calls == 2
     assert backup_calls == 3
+
+
+def test_dashboard_api_metrics_endpoint(monkeypatch) -> None:
+    """Verify read-only FastAPI /api/metrics returns dynamic config, rubric, vertical, and FX telemetry."""
+    from fastapi.testclient import TestClient
+    from regektai.dashboard_api import app
+
+    monkeypatch.setenv("REGEKTAI_FX_USD_GBP", "0.78")
+    client = TestClient(app)
+
+    h = client.get("/api/health")
+    assert h.status_code == 200
+    assert h.json()["status"] == "ok"
+
+    resp = client.get("/api/metrics")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["fx_usd_to_gbp"] == 0.78
+    assert data["total_boards"] >= 185
+    assert data["total_connectors"] == 11
+    assert len(data["verticals"]) == 3
+    assert sum(r["weight"] for r in data["rubric_weights"]) == 100.0
+    assert len(data["ko_penalties"]) >= 4

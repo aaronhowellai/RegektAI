@@ -1,0 +1,11 @@
+# Project Status
+
+## Live Production (GCP `gold-braid-516513-n5`, `europe-west2`)
+- **Cloud Run Job (`regektai-job`):** 190 verified zero-404 UK/EMEA-Remote sources across 11 connectors (`ashby`, `greenhouse`, `lever`, `workable`, `pinpoint`, `smartrecruiters`, `teamtailor`, `recruitee`, `personio`, `hn_hiring`, `remotive`).
+- **Verifier:** Primary `openai/gpt-6-luna:low` (`$0.020/100 JDs`) with `FallbackCircuitBreaker(threshold=2)` to OpenRouter `meta/muse-ember:low` (`$0.034/100 JDs`, Secret Manager `regektai-openrouter-api-key`). See `docs/adr/001-backup-llm-fallback-and-pareto-eval.md`.
+- **Alert Cadence:** `30 7 * * 1-5` (`Europe/London`), `min_score_threshold: 70.0`, `daily_cap: 12`, `send_if_empty: false`, `max_llm_candidates_per_run: 50`.
+
+## Dashboard (v1 P0 — Complete)
+- Read-only FastAPI endpoint (`src/regektai/dashboard_api.py` -> `GET /api/metrics`) serving dynamic config, live ECB FX (`USD->GBP`), board/connector counts, vertical distribution, scorer rubric constants, and Pareto benchmark telemetry.
+- OpenAI-styled single-page scroll React + Vite + TypeScript app (`dashboard/`) verified with `tsc --noEmit`, `vitest`, `vite build`, and Playwright visual inspection (`docs/screenshots/dashboard_v1.png`).
+- **Bookmarked P1:** Filterable returned-JD table, 14-run historical trend chart, circuit-breaker/Gmail triage status pill.
