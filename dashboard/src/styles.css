@@ -182,7 +182,8 @@ a:focus-visible {
 
 .currency-select {
   appearance: none;
-  background-color: transparent;
+  background-color: #ffffff;
+  color: #000000;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-pill);
   padding: 7px 32px 7px 14px;
@@ -193,14 +194,14 @@ a:focus-visible {
 }
 
 .currency-select:hover {
-  background-color: var(--bg-hover-subtle);
+  background-color: #e8e8e8;
 }
 
 .select-chevron {
   position: absolute;
   right: 12px;
   pointer-events: none;
-  color: var(--ink-muted);
+  color: #000000;
 }
 
 /* Editorial Scroll Bands */
@@ -413,26 +414,30 @@ a:focus-visible {
 }
 
 .disclosure-btn {
-  background-color: transparent;
+  background-color: #ffffff;
+  color: #000000;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-pill);
   padding: 6px 14px;
   font-size: 0.82rem;
   font-weight: 500;
-  color: var(--ink);
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .disclosure-btn:hover {
-  background-color: var(--bg-hover-subtle);
+  background-color: #e8e8e8;
 }
 
 .disclosure-btn[aria-expanded="true"] {
-  background-color: var(--primary-bg);
-  border-color: var(--primary-bg);
-  color: var(--primary-ink);
+  background-color: transparent;
+  border-color: var(--border-control);
+  color: var(--ink);
+}
+
+.disclosure-btn[aria-expanded="true"]:hover {
+  background-color: var(--bg-hover-subtle);
 }
 
 .company-chips {
