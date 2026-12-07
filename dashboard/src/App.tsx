@@ -183,7 +183,6 @@ export function App() {
           {/* Band 2: Sources & Vertical Distribution */}
           <section id="sources" aria-labelledby="sources-heading">
             <div className="band-header">
-              <span className="band-kicker">Distribution &amp; Provenance</span>
               <h2 id="sources-heading">Where jobs come from</h2>
               <p className="band-lead">
                 Breakdown across the three target verticals and verified public ATS endpoints.
