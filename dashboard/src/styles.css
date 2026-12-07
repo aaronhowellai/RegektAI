@@ -253,7 +253,7 @@ a:focus-visible {
 
 .card-title-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 20px;
@@ -390,20 +390,25 @@ a:focus-visible {
 }
 
 .disclosure-btn {
-  align-self: flex-start;
-  background-color: var(--bg-pill);
+  background-color: var(--bg-page);
   border: none;
   border-radius: var(--radius-pill);
-  padding: 5px 12px;
-  font-size: 0.78rem;
-  color: var(--ink-muted);
+  padding: 6px 14px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--ink);
   cursor: pointer;
-  margin-top: 6px;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .disclosure-btn:hover {
   background-color: var(--bg-surface-hover);
-  color: var(--ink);
+}
+
+.disclosure-btn[aria-expanded="true"] {
+  background-color: var(--primary-bg);
+  color: var(--primary-ink);
 }
 
 .company-chips {

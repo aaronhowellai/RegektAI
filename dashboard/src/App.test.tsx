@@ -138,7 +138,7 @@ describe("RegektAI Dashboard", () => {
 
     // Progressive disclosure: expand companies
     expect(screen.queryByText("Anthropic")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show company sample" }));
+    fireEvent.click(screen.getByRole("button", { name: "View sample" }));
     expect(screen.getByText("Anthropic")).toBeInTheDocument();
 
     // Progressive disclosure: switch Evaluation tabs

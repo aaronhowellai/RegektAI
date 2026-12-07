@@ -236,7 +236,14 @@ export function App() {
               <article className="surface-card">
                 <div className="card-title-row">
                   <h3>ATS &amp; curated feed sources</h3>
-                  <span className="card-sub mono">{metrics.total_connectors} connectors</span>
+                  <button
+                    type="button"
+                    className="disclosure-btn"
+                    aria-expanded={showCompanies}
+                    onClick={() => setShowCompanies((prev) => !prev)}
+                  >
+                    {showCompanies ? "Hide sample" : "View sample"}
+                  </button>
                 </div>
 
                 <div className="connector-list">
@@ -270,15 +277,6 @@ export function App() {
                     </div>
                   ))}
                 </div>
-
-                <button
-                  type="button"
-                  className="disclosure-btn"
-                  aria-expanded={showCompanies}
-                  onClick={() => setShowCompanies((prev) => !prev)}
-                >
-                  {showCompanies ? "Hide company sample" : "Show company sample"}
-                </button>
               </article>
             </div>
           </section>
