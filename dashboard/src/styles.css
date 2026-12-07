@@ -552,20 +552,27 @@ a:focus-visible {
 
 .role-pill {
   display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 500;
-  padding: 2px 9px;
-  border-radius: var(--radius-pill);
-  background-color: var(--bg-pill);
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--ink-muted);
 }
 
 .role-pill-lead {
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
   background-color: var(--primary-bg);
   color: var(--primary-ink);
 }
 
 .role-pill-backup {
-  color: var(--accent-green-text);
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-page);
+  color: var(--ink);
 }
 
 .state-box {
