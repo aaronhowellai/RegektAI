@@ -203,7 +203,6 @@ a:focus-visible {
   flex-direction: column;
   gap: 10px;
   margin-bottom: 28px;
-  max-width: 680px;
 }
 
 .band-kicker {
@@ -215,6 +214,7 @@ a:focus-visible {
 .band-lead {
   font-size: 1rem;
   color: var(--ink-muted);
+  text-wrap: pretty;
 }
 
 /* Band 1: Hero KPI Strip */
