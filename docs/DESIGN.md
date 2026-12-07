@@ -30,7 +30,7 @@ Chrome, navigation, and primary actions remain strictly **monochrome**. Color is
 ## Surfaces & Layout
 
 - **Single-page vertical scroll:** `max-width: 1440px` (matching `openai.com`'s container width), centered, generous editorial spacing (`64px–80px` between major bands).
-- **Card geometry:** `8px` border-radius on panels, `9999px` full pills for nav anchors, tab switches, and currency selector.
+- **Card geometry:** `12px` border-radius on outlined panels (matching `platform.openai.com`), `9999px` full pills for nav anchors, tab switches, and currency selector.
 - **OpenAI Platform outlined surfaces:** Transparent cards and secondary pills on `#FFFFFF` / `#000000` canvas with crisp hairline `1px` borders (`rgba(0,0,0,0.10)`–`0.16` light, `rgba(255,255,255,0.12)`–`0.20` dark), zero drop shadows, zero gradients. Active states (`Lead`, selected tab, expanded toggle) use solid monochrome primary fill.
 - **Progressive disclosure:** Default view shows only high-signal P0 metrics. Secondary details (company-level breakdown, rubric weights, KO rules, Pareto model evals) live behind pill tabs or expandable `<details>`/button disclosures.
 
