@@ -157,7 +157,7 @@ export function App() {
               </article>
 
               <article className="surface-card">
-                <div className="kpi-label">Avg. Score Returned</div>
+                <div className="kpi-label">Avg. Score</div>
                 <div className="kpi-value mono" data-testid="kpi-avg-score">
                   {metrics.avg_returned_score !== null ? metrics.avg_returned_score.toFixed(1) : "—"}
                 </div>
@@ -168,7 +168,7 @@ export function App() {
               </article>
 
               <article className="surface-card">
-                <div className="kpi-label">Returned / Screened</div>
+                <div className="kpi-label">Screened</div>
                 <div className="kpi-value mono" data-testid="kpi-returned">
                   {metrics.total_returned_jds} / {metrics.total_screened_jds}
                 </div>
