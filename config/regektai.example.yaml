@@ -7,32 +7,38 @@ timezone: "Europe/London"
 
 schedule:
   enabled: true
-  # Day-of-week tick boxes (once daily every other weekday: Mon, Wed, Fri)
+  # Day-of-week tick boxes (weekday mornings: Mon-Fri)
   active_days:
     - Mon
+    - Tue
     - Wed
+    - Thu
     - Fri
   # Default UK dispatch time
   run_times_uk:
-    - "05:00"
+    - "07:30"
   # Optional resting period (ISO YYYY-MM-DD); skips job digests until after this date
   rest_until: null
 
 filtering:
   # Minimum adjusted score (0-100) to include in the top matches section
-  min_score_threshold: 63.0
+  min_score_threshold: 70.0
   # Daily cap across all runs: strictly 1 < daily_cap < 40
-  daily_cap: 20
-  # Fraction of daily_cap allocated to the morning run (evening gets remainder + unused carry-over)
-  morning_split_ratio: 0.5
-  # Allowed UK locations (case-insensitive substring match)
+  daily_cap: 12
+  # Fraction of daily_cap allocated to the morning run (1.0 = single morning digest uses full cap)
+  morning_split_ratio: 1.0
+  # Allowed UK & regional remote locations
   allowed_locations:
     - London
     - Bristol
     - Cambridge
     - Remote
-  # Send a concise "No new matches" email when 0 roles exceed min_score_threshold
-  send_if_empty: true
+    - UK Remote
+    - EMEA Remote
+    - Europe Remote
+    - United Kingdom Remote
+  # Skip sending an email when 0 roles exceed min_score_threshold
+  send_if_empty: false
 
 verticals:
   gds_parity: true
@@ -46,6 +52,8 @@ llm_verifier:
   thinking_budget: 512
   # Only invoke LLM verifier on JDs scoring >= this raw threshold or with potentially false KOs
   min_raw_score_for_llm: 50.0
+  # Cap LLM verifier calls per run to avoid cost/rate-limit spikes after large board expansions
+  max_llm_candidates_per_run: 50
   gcp_project: null
   gcp_location: "global"
 

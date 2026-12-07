@@ -176,6 +176,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             continue
         eligible.append((c, fp))
 
+    max_llm = cfg.llm_verifier.max_llm_candidates_per_run
+    if len(eligible) > max_llm:
+        eligible = eligible[:max_llm]
+
     def _verify_stage2(cand: JobCandidate) -> tuple[object, list[str]]:
         ver = verify_job_with_gemini(cand, cfg.llm_verifier, profile=profile)
         tools_used: list[str] = []

@@ -16,3 +16,7 @@ allowed_locations:
   - uk
   - united kingdom
   - remote
+  - uk remote
+  - emea remote
+  - europe remote
+  - united kingdom remote

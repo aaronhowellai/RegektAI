@@ -15,8 +15,12 @@ from regektai.crawler import (
     load_board_registry,
     parse_ashby_payload,
     parse_greenhouse_payload,
+    parse_hn_hiring_comments,
     parse_lever_payload,
+    parse_personio_xml,
     parse_pinpoint_payload,
+    parse_recruitee_payload,
+    parse_remotive_payload,
     parse_smartrecruiters_payload,
     parse_teamtailor_rss,
     parse_workable_payload,
@@ -229,7 +233,8 @@ def test_apple_html_digest_and_empty_state() -> None:
 
 def test_example_config_loads_cleanly() -> None:
     cfg = load_config("config/regektai.example.yaml")
-    assert cfg.filtering.min_score_threshold == 63.0
+    assert cfg.filtering.min_score_threshold == 70.0
+    assert cfg.llm_verifier.max_llm_candidates_per_run == 50
     assert 1 < cfg.filtering.daily_cap < 40
 
 
@@ -354,9 +359,70 @@ def test_ats_parsers_and_uk_location_filter() -> None:
     assert "Build ML pipelines" in tt_jobs[0].jd_text
 
     registry = load_board_registry("config/boards.yaml")
-    assert len(registry) >= 130
+    assert len(registry) >= 185
     ats_types = {b.ats for b in registry}
-    assert ats_types == {"ashby", "greenhouse", "lever", "workable", "pinpoint", "smartrecruiters", "teamtailor"}
+    assert ats_types == {
+        "ashby",
+        "greenhouse",
+        "lever",
+        "workable",
+        "pinpoint",
+        "smartrecruiters",
+        "teamtailor",
+        "recruitee",
+        "personio",
+        "hn_hiring",
+        "remotive",
+    }
+
+    b_rec = BoardTarget(company="Bunq", ats="recruitee", slug="bunq", vertical="junior_ai")
+    rec_jobs = parse_recruitee_payload(
+        b_rec,
+        {"offers": [{"title": "Backend Engineer", "careers_url": "https://r/1", "location": "Europe", "remote": True, "description": "<p>Python</p>"}]},
+    )
+    assert len(rec_jobs) == 1
+    assert rec_jobs[0].location == "Europe (Remote)"
+
+    b_per = BoardTarget(company="Merantix", ats="personio", slug="merantix", vertical="ai_startup")
+    per_xml = """<workzag-jobs><position><id>42</id><name>AI Engineer</name><office>Remote - EMEA</office>
+    <jobDescriptions><jobDescription><name>Role</name><value>&lt;p&gt;LLMs&lt;/p&gt;</value></jobDescription></jobDescriptions>
+    </position></workzag-jobs>"""
+    per_jobs = parse_personio_xml(b_per, per_xml)
+    assert len(per_jobs) == 1
+    assert per_jobs[0].url == "https://merantix.jobs.personio.de/job/42"
+    assert "LLMs" in per_jobs[0].jd_text
+
+    b_hn = BoardTarget(company="HN Who is Hiring", ats="hn_hiring", slug="whoishiring", vertical="ai_startup")
+    hn_jobs = parse_hn_hiring_comments(
+        b_hn,
+        [
+            {"objectID": "101", "parent_id": 500, "comment_text": "Acme AI | Founding Engineer | London / EMEA Remote | Full-time<p>Python &amp; TypeScript</p>"},
+            {"objectID": "102", "parent_id": 101, "comment_text": "Nice company, applied!"},
+        ],
+        story_id=500,
+    )
+    assert len(hn_jobs) == 1
+    assert hn_jobs[0].company == "Acme AI"
+    assert "EMEA Remote" in hn_jobs[0].location
+
+    b_rm = BoardTarget(company="Remotive", ats="remotive", slug="software-dev", vertical="gds_parity")
+    rm_jobs = parse_remotive_payload(
+        b_rm,
+        {"jobs": [{"title": "Full-Stack AI Engineer", "company_name": "Nova", "url": "https://rm/1", "candidate_required_location": "Europe", "description": "<p>React</p>"}]},
+    )
+    assert len(rm_jobs) == 1
+    assert rm_jobs[0].location == "Europe (Remote)"
+
+    # Regional Remote matching (both word orders) without letting in non-UK on-site Europe/EMEA
+    strict_locs = ["London", "Bristol", "Cambridge", "UK Remote", "EMEA Remote", "Europe Remote", "United Kingdom Remote"]
+    assert is_uk_or_target_location("EMEA Remote", strict_locs)
+    assert is_uk_or_target_location("Remote - EMEA", strict_locs)
+    assert is_uk_or_target_location("Remote (Europe)", strict_locs)
+    assert is_uk_or_target_location("United Kingdom Remote", strict_locs)
+    assert not is_uk_or_target_location("Europe", strict_locs)
+    assert not is_uk_or_target_location("EMEA", strict_locs)
+    assert normalise_uk_location("Remote - EMEA, GMT+0 to GMT+2, flexible hours across region") == "EMEA Remote"
+    assert normalise_uk_location("Remote - Europe, GMT+0 to GMT+2, flexible hours across region") == "Europe Remote"
 
     assert is_uk_or_target_location("London, UK", ["london", "remote"])
     assert not is_uk_or_target_location("San Francisco, CA (Remote - US)", ["london", "remote"])

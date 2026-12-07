@@ -27,7 +27,7 @@ DAY_INDEX_TO_NAME: dict[int, DayName] = {
 class ScheduleConfig(BaseModel):
     enabled: bool = True
     active_days: list[DayName] = Field(default_factory=lambda: ["Mon", "Tue", "Wed", "Thu", "Fri"])
-    run_times_uk: list[str] = Field(default_factory=lambda: ["05:00", "19:00"])
+    run_times_uk: list[str] = Field(default_factory=lambda: ["07:30"])
     rest_until: date | None = None
 
     def is_run_allowed(self, now_uk: datetime) -> tuple[bool, str]:
@@ -43,11 +43,22 @@ class ScheduleConfig(BaseModel):
 
 
 class FilteringConfig(BaseModel):
-    min_score_threshold: float = Field(default=63.0, ge=0.0, le=100.0)
-    daily_cap: int = Field(default=20, gt=1, lt=40)
-    morning_split_ratio: float = Field(default=0.5, gt=0.0, le=1.0)
-    allowed_locations: list[str] = Field(default_factory=lambda: ["London", "Bristol", "Cambridge", "Remote"])
-    send_if_empty: bool = True
+    min_score_threshold: float = Field(default=70.0, ge=0.0, le=100.0)
+    daily_cap: int = Field(default=12, gt=1, lt=40)
+    morning_split_ratio: float = Field(default=1.0, gt=0.0, le=1.0)
+    allowed_locations: list[str] = Field(
+        default_factory=lambda: [
+            "London",
+            "Bristol",
+            "Cambridge",
+            "Remote",
+            "UK Remote",
+            "EMEA Remote",
+            "Europe Remote",
+            "United Kingdom Remote",
+        ]
+    )
+    send_if_empty: bool = False
 
     def compute_slot_cap(self, slot: Literal["morning", "evening"], already_sent_today: int) -> int:
         """Compute exact cap for morning vs. evening run, strictly honouring daily_cap."""
@@ -84,6 +95,7 @@ class LLMVerifierConfig(BaseModel):
     reasoning_effort: Literal["none", "low", "medium", "high"] = "medium"
     enable_agent_audit: bool = True
     min_raw_score_for_llm: float = Field(default=50.0, ge=0.0, le=100.0)
+    max_llm_candidates_per_run: int = Field(default=50, ge=5, le=200)
     gcp_project: str | None = None
     gcp_location: str = "global"
 

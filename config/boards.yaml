@@ -1,5 +1,5 @@
-# Curated 3-Vertical UK ATS Board Registry (138 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
-# Supported ATS connectors: ashby, greenhouse, lever, workable, pinpoint, smartrecruiters, teamtailor
+# Curated 3-Vertical UK ATS Board & Curated Feed Registry (190 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
+# Supported connectors: ashby, greenhouse, lever, workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, hn_hiring, remotive
 # Verticals: gds_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
 
 boards:
@@ -244,6 +244,131 @@ boards:
     slug: "yapily"
     vertical: gds_parity
 
+  - company: "Apollo GraphQL"
+    ats: ashby
+    slug: "apollo"
+    vertical: gds_parity
+
+  - company: "Coder"
+    ats: ashby
+    slug: "coder"
+    vertical: gds_parity
+
+  - company: "Drata"
+    ats: ashby
+    slug: "drata"
+    vertical: gds_parity
+
+  - company: "Hex"
+    ats: ashby
+    slug: "hex"
+    vertical: gds_parity
+
+  - company: "Lightdash"
+    ats: ashby
+    slug: "lightdash"
+    vertical: gds_parity
+
+  - company: "Omni"
+    ats: ashby
+    slug: "omni"
+    vertical: gds_parity
+
+  - company: "Pennylane"
+    ats: ashby
+    slug: "pennylane"
+    vertical: gds_parity
+
+  - company: "Socket"
+    ats: ashby
+    slug: "socket"
+    vertical: gds_parity
+
+  - company: "Braze"
+    ats: greenhouse
+    slug: "braze"
+    vertical: gds_parity
+
+  - company: "Buildkite"
+    ats: greenhouse
+    slug: "buildkite"
+    vertical: gds_parity
+
+  - company: "Chainguard"
+    ats: greenhouse
+    slug: "chainguard"
+    vertical: gds_parity
+
+  - company: "CircleCI"
+    ats: greenhouse
+    slug: "circleci"
+    vertical: gds_parity
+
+  - company: "Cockroach Labs"
+    ats: greenhouse
+    slug: "cockroachlabs"
+    vertical: gds_parity
+
+  - company: "Cribl"
+    ats: greenhouse
+    slug: "cribl"
+    vertical: gds_parity
+
+  - company: "Customer.io"
+    ats: greenhouse
+    slug: "customerio"
+    vertical: gds_parity
+
+  - company: "Fastly"
+    ats: greenhouse
+    slug: "fastly"
+    vertical: gds_parity
+
+  - company: "Honeycomb"
+    ats: greenhouse
+    slug: "honeycomb"
+    vertical: gds_parity
+
+  - company: "Mixpanel"
+    ats: greenhouse
+    slug: "mixpanel"
+    vertical: gds_parity
+
+  - company: "Netlify"
+    ats: greenhouse
+    slug: "netlify"
+    vertical: gds_parity
+
+  - company: "Orca Security"
+    ats: greenhouse
+    slug: "orcasecurity"
+    vertical: gds_parity
+
+  - company: "SingleStore"
+    ats: greenhouse
+    slug: "singlestore"
+    vertical: gds_parity
+
+  - company: "Starburst"
+    ats: greenhouse
+    slug: "starburst"
+    vertical: gds_parity
+
+  - company: "Workato"
+    ats: greenhouse
+    slug: "workato"
+    vertical: gds_parity
+
+  - company: "Pigment"
+    ats: lever
+    slug: "pigment"
+    vertical: gds_parity
+
+  - company: "Remotive Software Dev"
+    ats: remotive
+    slug: "software-dev"
+    vertical: gds_parity
+
   # --- Vertical 2: Junior / Early-Career UK AI, Tech & Fintech [15 boards] ---
   - company: "Monzo"
     ats: greenhouse
@@ -463,6 +588,76 @@ boards:
   - company: "Lyst"
     ats: workable
     slug: "lyst"
+    vertical: junior_ai
+
+  - company: "Duffel"
+    ats: ashby
+    slug: "duffel"
+    vertical: junior_ai
+
+  - company: "Elliptic"
+    ats: ashby
+    slug: "elliptic"
+    vertical: junior_ai
+
+  - company: "Griffin"
+    ats: ashby
+    slug: "griffin"
+    vertical: junior_ai
+
+  - company: "Moss"
+    ats: ashby
+    slug: "moss"
+    vertical: junior_ai
+
+  - company: "Preply"
+    ats: ashby
+    slug: "preply"
+    vertical: junior_ai
+
+  - company: "Qonto"
+    ats: ashby
+    slug: "qonto"
+    vertical: junior_ai
+
+  - company: "Oura"
+    ats: greenhouse
+    slug: "oura"
+    vertical: junior_ai
+
+  - company: "Raisin"
+    ats: greenhouse
+    slug: "raisin"
+    vertical: junior_ai
+
+  - company: "Wolt"
+    ats: greenhouse
+    slug: "wolt"
+    vertical: junior_ai
+
+  - company: "Swile"
+    ats: lever
+    slug: "swile"
+    vertical: junior_ai
+
+  - company: "Funding Circle"
+    ats: pinpoint
+    slug: "fundingcircle"
+    vertical: junior_ai
+
+  - company: "Liberis"
+    ats: pinpoint
+    slug: "liberis"
+    vertical: junior_ai
+
+  - company: "Bunq"
+    ats: recruitee
+    slug: "bunq"
+    vertical: junior_ai
+
+  - company: "Delivery Hero"
+    ats: smartrecruiters
+    slug: "DeliveryHero"
     vertical: junior_ai
 
   # --- Vertical 3: AI-Native Startups (Product / Forward Deployed / Full-Stack AI) [25 boards] ---
@@ -694,4 +889,69 @@ boards:
   - company: "PhysicsX"
     ats: greenhouse
     slug: "physicsx"
+    vertical: ai_startup
+
+  - company: "Composio"
+    ats: ashby
+    slug: "composio"
+    vertical: ai_startup
+
+  - company: "Deepgram"
+    ats: ashby
+    slug: "deepgram"
+    vertical: ai_startup
+
+  - company: "E2B"
+    ats: ashby
+    slug: "e2b"
+    vertical: ai_startup
+
+  - company: "Exa"
+    ats: ashby
+    slug: "exa"
+    vertical: ai_startup
+
+  - company: "H Company"
+    ats: ashby
+    slug: "hcompany"
+    vertical: ai_startup
+
+  - company: "Mercor"
+    ats: ashby
+    slug: "mercor"
+    vertical: ai_startup
+
+  - company: "Relay.app"
+    ats: ashby
+    slug: "relay"
+    vertical: ai_startup
+
+  - company: "Sardine"
+    ats: ashby
+    slug: "sardine"
+    vertical: ai_startup
+
+  - company: "Taktile"
+    ats: ashby
+    slug: "taktile"
+    vertical: ai_startup
+
+  - company: "Unstructured"
+    ats: ashby
+    slug: "unstructured"
+    vertical: ai_startup
+
+  - company: "AssemblyAI"
+    ats: greenhouse
+    slug: "assemblyai"
+    vertical: ai_startup
+
+  - company: "Merantix"
+    ats: personio
+    slug: "merantix"
+    vertical: ai_startup
+
+  - company: "HN Who is Hiring"
+    ats: hn_hiring
+    slug: "whoishiring"
     vertical: ai_startup

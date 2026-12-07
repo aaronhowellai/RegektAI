@@ -1,4 +1,4 @@
-"""Stage 1a: Official Public ATS Board Crawler (Ashby, Greenhouse, Lever, Workable, Pinpoint, SmartRecruiters, Teamtailor)."""
+"""Stage 1a: Official Public ATS & Curated Feed Crawler (Ashby, Greenhouse, Lever, Workable, Pinpoint, SmartRecruiters, Teamtailor, Recruitee, Personio, HN, Remotive)."""
 
 from __future__ import annotations
 
@@ -18,13 +18,29 @@ from pydantic import BaseModel
 from regektai.profile import CandidateProfile
 from regektai.scorer import RawATSJob, is_excluded_title, is_uk_or_target_location
 
-USER_AGENT = "RegektAI/0.2 (+https://github.com/RegektAI)"
+USER_AGENT = "RegektAI/0.3 (+https://github.com/RegektAI)"
 TEAMTAILOR_LOC_NS = "https://teamtailor.com/locations"
+HN_LOCATION_HINT_RE = re.compile(
+    r"\b(?:remote|london|uk|united kingdom|bristol|cambridge|emea|europe|us|usa|nyc|sf|san francisco|berlin|paris|canada|onsite|hybrid)\b",
+    re.IGNORECASE,
+)
 
 
 class BoardTarget(BaseModel):
     company: str
-    ats: Literal["ashby", "greenhouse", "lever", "workable", "pinpoint", "smartrecruiters", "teamtailor"]
+    ats: Literal[
+        "ashby",
+        "greenhouse",
+        "lever",
+        "workable",
+        "pinpoint",
+        "smartrecruiters",
+        "teamtailor",
+        "recruitee",
+        "personio",
+        "hn_hiring",
+        "remotive",
+    ]
     slug: str
     vertical: Literal["gds_parity", "junior_ai", "ai_startup"]
 
@@ -451,6 +467,174 @@ def _fetch_smartrecruiters_jobs(
     return parse_smartrecruiters_payload(board, candidate_items, details)
 
 
+def parse_recruitee_payload(board: BoardTarget, payload: dict[str, Any]) -> list[RawATSJob]:
+    jobs: list[RawATSJob] = []
+    for item in payload.get("offers", []) or []:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title", "")).strip()
+        url = str(item.get("careers_url") or item.get("url") or "").strip()
+        if not title or not url:
+            continue
+        loc = str(item.get("location") or "").strip()
+        if not loc:
+            pieces = [str(item.get(k) or "").strip() for k in ("city", "country")]
+            loc = ", ".join(p for p in pieces if p)
+        if item.get("remote") and "remote" not in loc.lower():
+            loc = f"{loc} (Remote)" if loc else "Remote"
+        jd_parts = [
+            strip_html(str(item.get("description") or "")),
+            strip_html(str(item.get("requirements") or "")),
+        ]
+        jd = "\n\n".join(p for p in jd_parts if p)
+        jobs.append(
+            RawATSJob(
+                company=board.company,
+                title=title,
+                location=loc or "Unknown",
+                url=url,
+                vertical=board.vertical,
+                ats_source="recruitee",
+                jd_text=jd,
+            )
+        )
+    return jobs
+
+
+def parse_personio_xml(board: BoardTarget, xml_text: str) -> list[RawATSJob]:
+    jobs: list[RawATSJob] = []
+    root = ET.fromstring(xml_text)
+    for pos in root.findall(".//position"):
+        title = (pos.findtext("name") or "").strip()
+        pos_id = (pos.findtext("id") or "").strip()
+        if not title or not pos_id:
+            continue
+        url = (pos.findtext("applyUrl") or "").strip() or f"https://{board.slug}.jobs.personio.de/job/{pos_id}"
+        locs: list[str] = []
+        office = (pos.findtext("office") or "").strip()
+        if office:
+            locs.append(office)
+        for extra in pos.findall("./additionalOffices/office"):
+            txt = (extra.text or "").strip()
+            if txt and txt not in locs:
+                locs.append(txt)
+        loc = " / ".join(locs) or "Unknown"
+        jd_parts: list[str] = []
+        for desc in pos.findall("./jobDescriptions/jobDescription"):
+            heading = (desc.findtext("name") or "").strip()
+            val = strip_html(desc.findtext("value") or "")
+            if val:
+                jd_parts.append(f"{heading}\n{val}" if heading else val)
+        jd = "\n\n".join(jd_parts)
+        jobs.append(
+            RawATSJob(
+                company=board.company,
+                title=title,
+                location=loc,
+                url=url,
+                vertical=board.vertical,
+                ats_source="personio",
+                jd_text=jd,
+            )
+        )
+    return jobs
+
+
+def parse_hn_hiring_comments(
+    board: BoardTarget,
+    hits: list[dict[str, Any]],
+    *,
+    story_id: str | int | None = None,
+) -> list[RawATSJob]:
+    jobs: list[RawATSJob] = []
+    sid_str = str(story_id) if story_id is not None else None
+    for hit in hits:
+        if sid_str is not None and str(hit.get("parent_id", "")) != sid_str:
+            continue
+        raw_html = str(hit.get("comment_text") or "")
+        if not raw_html:
+            continue
+        text = strip_html(raw_html)
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        if not lines:
+            continue
+        header = lines[0]
+        parts = [p.strip() for p in header.split("|") if p.strip()]
+        if len(parts) < 2:
+            continue
+        company = parts[0][:80]
+        # Identify location segments vs role title from pipe-separated HN header
+        loc_parts = [p for p in parts[1:] if HN_LOCATION_HINT_RE.search(p)]
+        role_parts = [p for p in parts[1:] if p not in loc_parts and not p.lower().startswith("http")]
+        title = (role_parts[0] if role_parts else parts[1])[:120]
+        location = " | ".join(loc_parts)[:120] if loc_parts else "Unknown"
+        obj_id = str(hit.get("objectID") or "").strip()
+        if not obj_id or not company or not title:
+            continue
+        url = f"https://news.ycombinator.com/item?id={obj_id}"
+        jobs.append(
+            RawATSJob(
+                company=company,
+                title=title,
+                location=location,
+                url=url,
+                vertical=board.vertical,
+                ats_source="hn_hiring",
+                jd_text=text,
+            )
+        )
+    return jobs
+
+
+def parse_remotive_payload(board: BoardTarget, payload: dict[str, Any]) -> list[RawATSJob]:
+    jobs: list[RawATSJob] = []
+    for item in payload.get("jobs", []) or []:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title", "")).strip()
+        company = str(item.get("company_name") or board.company).strip()
+        url = str(item.get("url", "")).strip()
+        if not title or not url:
+            continue
+        loc = str(item.get("candidate_required_location") or "").strip()
+        if loc and "remote" not in loc.lower():
+            loc = f"{loc} (Remote)"
+        elif not loc:
+            loc = "Remote"
+        jd = strip_html(str(item.get("description") or ""))
+        jobs.append(
+            RawATSJob(
+                company=company,
+                title=title,
+                location=loc,
+                url=url,
+                vertical=board.vertical,
+                ats_source="remotive",
+                jd_text=jd,
+            )
+        )
+    return jobs
+
+
+def _fetch_hn_hiring_jobs(board: BoardTarget, timeout: float) -> list[RawATSJob]:
+    story_url = (
+        "https://hn.algolia.com/api/v1/search_by_date"
+        "?query=%22Ask+HN:+Who+is+hiring?%22&tags=story,author_whoishiring&hitsPerPage=1"
+    )
+    story_res = _fetch_json(story_url, timeout=timeout)
+    story_hits = story_res.get("hits") or []
+    if not story_hits:
+        return []
+    story_id = story_hits[0].get("objectID")
+    if not story_id:
+        return []
+    comments_url = (
+        f"https://hn.algolia.com/api/v1/search_by_date?tags=comment,story_{story_id}&hitsPerPage=300"
+    )
+    comments_res = _fetch_json(comments_url, timeout=timeout)
+    return parse_hn_hiring_comments(board, comments_res.get("hits") or [], story_id=story_id)
+
+
 def fetch_board_jobs(
     board: BoardTarget,
     timeout: float = 12.0,
@@ -458,7 +642,7 @@ def fetch_board_jobs(
     profile: CandidateProfile | None = None,
     allowed_locations: list[str] | None = None,
 ) -> tuple[list[RawATSJob], str | None]:
-    """Fetch and normalise all open roles from a single public ATS board."""
+    """Fetch and normalise all open roles from a single public ATS board or curated feed."""
     try:
         if board.ats == "ashby":
             url = f"https://api.ashbyhq.com/posting-api/job-board/{board.slug}"
@@ -484,6 +668,17 @@ def fetch_board_jobs(
             host = board.slug if "." in board.slug else f"{board.slug}.teamtailor.com"
             url = f"https://{host}/jobs.rss"
             return parse_teamtailor_rss(board, _fetch_text(url, timeout=timeout)), None
+        if board.ats == "recruitee":
+            url = f"https://{board.slug}.recruitee.com/api/offers/"
+            return parse_recruitee_payload(board, _fetch_json(url, timeout=timeout)), None
+        if board.ats == "personio":
+            url = f"https://{board.slug}.jobs.personio.de/xml"
+            return parse_personio_xml(board, _fetch_text(url, timeout=timeout)), None
+        if board.ats == "hn_hiring":
+            return _fetch_hn_hiring_jobs(board, timeout=timeout), None
+        if board.ats == "remotive":
+            url = f"https://remotive.com/api/remote-jobs?category={board.slug}"
+            return parse_remotive_payload(board, _fetch_json(url, timeout=timeout)), None
         return [], f"Unsupported ATS: {board.ats}"
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
         return [], f"{board.company} ({board.ats}:{board.slug}): {exc}"

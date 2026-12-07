@@ -33,10 +33,15 @@ EXPLICIT_UK_RE = re.compile(
     r"\b(?:london|bristol|cambridge|uk|united kingdom|england|britain|gb)\b",
     re.IGNORECASE,
 )
+REMOTE_WORD_RE = re.compile(r"\bremote\b", re.IGNORECASE)
+REMOTE_TARGET_REGION_RE = re.compile(
+    r"\b(?:uk|united kingdom|emea|europe)\b",
+    re.IGNORECASE,
+)
 
 
 def is_uk_or_target_location(location: str, allowed_locations: list[str]) -> bool:
-    """Return True if location is explicitly UK (or generic Remote without a non-UK country)."""
+    """Return True if location is explicitly UK, UK/EMEA/Europe Remote, or generic Remote without a non-UK country."""
     loc = location.strip().lower()
     if not loc:
         return False
@@ -44,6 +49,9 @@ def is_uk_or_target_location(location: str, allowed_locations: list[str]) -> boo
     # Reject US / non-UK EU / APAC locations (even if paired with "Remote") unless UK is explicitly included
     if NON_UK_COUNTRY_RE.search(loc) and not has_explicit_uk:
         return False
+    # Accept UK / United Kingdom / EMEA / Europe paired with Remote in any word order (e.g., "Remote - EMEA", "Europe Remote")
+    if REMOTE_WORD_RE.search(loc) and REMOTE_TARGET_REGION_RE.search(loc):
+        return True
     return has_explicit_uk or any(tok.lower() in loc for tok in allowed_locations)
 
 
@@ -63,6 +71,10 @@ def normalise_uk_location(location: str) -> str:
             return f"{city} / Remote" if is_remote else city
     if "united kingdom" in low or re.search(r"\buk\b", low):
         return "UK Remote" if is_remote else "United Kingdom"
+    if is_remote and "emea" in low:
+        return "EMEA Remote"
+    if is_remote and "europe" in low:
+        return "Europe Remote"
     return raw.split(",")[0].strip()
 
 
