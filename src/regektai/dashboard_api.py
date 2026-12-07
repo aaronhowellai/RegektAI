@@ -238,9 +238,9 @@ def _load_benchmark_rows(root: Path, cfg: RegektConfig) -> list[ModelEvalRow]:
     for item in raw:
         lbl = str(item.get("model_label", ""))
         if lbl == lead_label:
-            role = "Lead"
+            role = "Lead Agent"
         elif lbl == backup_label:
-            role = "Backup"
+            role = "Backup Agent"
         else:
             role = "Benchmarked"
         out.append(

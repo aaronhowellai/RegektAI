@@ -470,14 +470,18 @@ export function App() {
                           <td>
                             <span
                               className={`role-pill ${
-                                m.role === "Lead"
+                                m.role.startsWith("Lead")
                                   ? "role-pill-lead"
-                                  : m.role === "Backup"
+                                  : m.role.startsWith("Backup")
                                     ? "role-pill-backup"
                                     : ""
                               }`}
                             >
-                              {m.role}
+                              {m.role === "Lead"
+                                ? "Lead Agent"
+                                : m.role === "Backup"
+                                  ? "Backup Agent"
+                                  : m.role}
                             </span>
                           </td>
                           <td className="mono">{m.gate_f1_70.toFixed(3)}</td>
