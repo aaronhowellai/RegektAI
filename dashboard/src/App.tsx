@@ -82,16 +82,34 @@ export function App() {
           <label htmlFor="currency-select" className="sr-only" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>
             Currency
           </label>
-          <select
-            id="currency-select"
-            aria-label="Currency"
-            className="currency-select mono"
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-          >
-            <option value="GBP">GBP (£)</option>
-            <option value="USD">USD ($)</option>
-          </select>
+          <div className="select-wrap">
+            <select
+              id="currency-select"
+              aria-label="Currency"
+              className="currency-select mono"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+            >
+              <option value="GBP">GBP (£)</option>
+              <option value="USD">USD ($)</option>
+            </select>
+            <svg
+              className="select-chevron"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.5 4.5L6 8L9.5 4.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
         </div>
       </header>
 
