@@ -126,7 +126,6 @@ export function App() {
           {/* Band 1: Overview */}
           <section id="overview" aria-labelledby="overview-heading">
             <div className="band-header">
-              <span className="band-kicker mono">{metrics.schedule_summary}</span>
               <h1 id="overview-heading">Pipeline telemetry</h1>
               <p className="band-lead">
                 Live sourcing span, verification economics, and scoring distribution for UK and regional remote engineering roles.
@@ -287,7 +286,6 @@ export function App() {
           {/* Band 3: Evaluation */}
           <section id="evaluation" aria-labelledby="evaluation-heading">
             <div className="band-header">
-              <span className="band-kicker">Scoring &amp; Verification</span>
               <h2 id="evaluation-heading">How scores are decided</h2>
               <p className="band-lead">
                 Deterministic rubric pre-scoring followed by structured LLM verification with automatic OpenRouter circuit-breaker failover.
