@@ -428,7 +428,7 @@ a:focus-visible {
   padding: 3px 10px;
   border-radius: var(--radius-pill);
   background-color: var(--bg-page);
-  color: var(--ink-muted);
+  color: var(--ink);
 }
 
 /* Band 3: Evaluation Pipeline & Pill Tabs */
