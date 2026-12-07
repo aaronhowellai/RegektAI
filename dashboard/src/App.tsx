@@ -22,6 +22,26 @@ function formatConnectorName(ats: string): string {
   return CONNECTOR_LABELS[ats] ?? ats.replace("_", " ");
 }
 
+function InfoIcon() {
+  return (
+    <svg
+      className="info-icon"
+      width="1em"
+      height="1em"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M13 12a1 1 0 1 0-2 0v4a1 1 0 1 0 2 0v-4Zm-1-2.5A1.25 1.25 0 1 0 12 7a1.25 1.25 0 0 0 0 2.5Z" />
+      <path
+        fillRule="evenodd"
+        d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2ZM4 12a8 8 0 1 1 16 0 8 8 0 0 1-16 0Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
 function verticalSegmentClass(key: string): string {
   if (key === "previous_job_parity") return "bar-seg-parity";
   if (key === "junior_ai") return "bar-seg-junior";
@@ -139,9 +159,12 @@ export function App() {
                   {formatCostPer100(metrics.lead_cost_per_100_usd, currency, metrics.fx_usd_to_gbp)}
                 </div>
                 <div className="kpi-sub">
-                  {metrics.lead_model_label} · {metrics.backup_model_label}{" "}
-                  <span className="mono">
-                    {formatCostPer100(metrics.backup_cost_per_100_usd, currency, metrics.fx_usd_to_gbp)}
+                  <InfoIcon />
+                  <span>
+                    {metrics.lead_model_label} · {metrics.backup_model_label}{" "}
+                    <span className="mono">
+                      {formatCostPer100(metrics.backup_cost_per_100_usd, currency, metrics.fx_usd_to_gbp)}
+                    </span>
                   </span>
                 </div>
               </article>
@@ -152,7 +175,8 @@ export function App() {
                   {metrics.total_boards}
                 </div>
                 <div className="kpi-sub">
-                  Across {metrics.total_connectors} ATS &amp; feed connectors
+                  <InfoIcon />
+                  <span>Across {metrics.total_connectors} ATS &amp; feed connectors</span>
                 </div>
               </article>
 
@@ -162,8 +186,11 @@ export function App() {
                   {metrics.avg_returned_score !== null ? metrics.avg_returned_score.toFixed(1) : "—"}
                 </div>
                 <div className="kpi-sub">
-                  Gate threshold &gt;= <span className="mono">{metrics.min_score_threshold.toFixed(1)}</span> · Cap{" "}
-                  <span className="mono">{metrics.daily_cap}/day</span>
+                  <InfoIcon />
+                  <span>
+                    Gate threshold &gt;= <span className="mono">{metrics.min_score_threshold.toFixed(1)}</span> · Cap{" "}
+                    <span className="mono">{metrics.daily_cap}/day</span>
+                  </span>
                 </div>
               </article>
 
@@ -173,7 +200,10 @@ export function App() {
                   {metrics.total_returned_jds} / {metrics.total_screened_jds}
                 </div>
                 <div className="kpi-sub">
-                  <span className="mono">{metrics.pass_rate_pct.toFixed(1)}%</span> pass rate
+                  <InfoIcon />
+                  <span>
+                    <span className="mono">{metrics.pass_rate_pct.toFixed(1)}%</span> pass rate
+                  </span>
                 </div>
               </article>
             </div>
