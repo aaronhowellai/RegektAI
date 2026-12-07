@@ -10,7 +10,17 @@ from pydantic import ValidationError
 
 from regektai.agent_verifier import execute_agent_tool
 from regektai.config import FilteringConfig, GmailTriageConfig, LLMVerifierConfig, RegektConfig, ScheduleConfig, load_config
-from regektai.crawler import BoardTarget, parse_ashby_payload, parse_greenhouse_payload, parse_lever_payload
+from regektai.crawler import (
+    BoardTarget,
+    load_board_registry,
+    parse_ashby_payload,
+    parse_greenhouse_payload,
+    parse_lever_payload,
+    parse_pinpoint_payload,
+    parse_smartrecruiters_payload,
+    parse_teamtailor_rss,
+    parse_workable_payload,
+)
 from regektai.firestore_store import FirestoreStateStore
 from regektai.gmail_client import GmailClient
 from regektai.mailer import DigestMatchItem, DigestSkipItem, build_mime_message, render_apple_digest
@@ -259,6 +269,94 @@ def test_ats_parsers_and_uk_location_filter() -> None:
     )
     assert len(lev_jobs) == 1
     assert "n8n" in lev_jobs[0].jd_text
+
+    b_wk = BoardTarget(company="Kroo", ats="workable", slug="kroo", vertical="junior_ai")
+    wk_jobs = parse_workable_payload(
+        b_wk,
+        [
+            {
+                "title": "AI Platform Engineer",
+                "shortcode": "ABC123",
+                "remote": True,
+                "locations": [{"city": "London", "region": "England", "country": "United Kingdom"}],
+            }
+        ],
+        details_by_shortcode={
+            "ABC123": {"description": "<p>Build LLM agents</p>", "requirements": "<p>Python</p>"}
+        },
+    )
+    assert len(wk_jobs) == 1
+    assert wk_jobs[0].url == "https://apply.workable.com/kroo/j/ABC123/"
+    assert "London" in wk_jobs[0].location and "Remote" in wk_jobs[0].location
+    assert "Build LLM agents" in wk_jobs[0].jd_text and "Python" in wk_jobs[0].jd_text
+
+    b_pp = BoardTarget(company="Lendable", ats="pinpoint", slug="lendable", vertical="junior_ai")
+    pp_jobs = parse_pinpoint_payload(
+        b_pp,
+        {
+            "data": [
+                {
+                    "title": "Software Engineer",
+                    "url": "https://lendable.pinpointhq.com/en/postings/1",
+                    "location": {"name": "London", "city": "London"},
+                    "workplace_type": "remote",
+                    "description": "<p>FastAPI &amp; Python</p>",
+                    "skills_knowledge_expertise": "<li>AWS</li>",
+                }
+            ]
+        },
+    )
+    assert len(pp_jobs) == 1
+    assert pp_jobs[0].ats_source == "pinpoint"
+    assert "London" in pp_jobs[0].location and "Remote" in pp_jobs[0].location
+    assert "FastAPI & Python" in pp_jobs[0].jd_text
+
+    b_sr = BoardTarget(company="Wise", ats="smartrecruiters", slug="Wise", vertical="junior_ai")
+    sr_jobs = parse_smartrecruiters_payload(
+        b_sr,
+        [
+            {
+                "id": "999",
+                "name": "Product Engineer",
+                "location": {"city": "London", "country": "gb", "hybrid": True, "fullLocation": "London, , United Kingdom"},
+            }
+        ],
+        details_by_id={
+            "999": {
+                "postingUrl": "https://jobs.smartrecruiters.com/Wise/999-product-engineer",
+                "jobAd": {"sections": {"jobDescription": {"text": "<p>Payments API</p>"}, "qualifications": {"text": "<p>TypeScript</p>"}}},
+            }
+        },
+    )
+    assert len(sr_jobs) == 1
+    assert sr_jobs[0].location == "London, United Kingdom (Hybrid)"
+    assert "Payments API" in sr_jobs[0].jd_text and "TypeScript" in sr_jobs[0].jd_text
+
+    b_tt = BoardTarget(company="Voi", ats="teamtailor", slug="careers.voi.com", vertical="junior_ai")
+    tt_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+      <channel>
+        <item>
+          <title>AI Engineer</title>
+          <link>https://careers.voi.com/jobs/123-ai-engineer</link>
+          <description><![CDATA[<p>Build ML pipelines</p>]]></description>
+          <remoteStatus>fully</remoteStatus>
+          <tt:locations>
+            <tt:location><tt:city>London</tt:city><tt:country>United Kingdom</tt:country></tt:location>
+          </tt:locations>
+        </item>
+      </channel>
+    </rss>"""
+    tt_jobs = parse_teamtailor_rss(b_tt, tt_xml)
+    assert len(tt_jobs) == 1
+    assert tt_jobs[0].ats_source == "teamtailor"
+    assert "London, United Kingdom" in tt_jobs[0].location and "Remote" in tt_jobs[0].location
+    assert "Build ML pipelines" in tt_jobs[0].jd_text
+
+    registry = load_board_registry("config/boards.yaml")
+    assert len(registry) >= 130
+    ats_types = {b.ats for b in registry}
+    assert ats_types == {"ashby", "greenhouse", "lever", "workable", "pinpoint", "smartrecruiters", "teamtailor"}
 
     assert is_uk_or_target_location("London, UK", ["london", "remote"])
     assert not is_uk_or_target_location("San Francisco, CA (Remote - US)", ["london", "remote"])

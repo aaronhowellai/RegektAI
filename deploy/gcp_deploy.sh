@@ -67,7 +67,9 @@ RUN_URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespa
 
 SCHED_NAME="regektai-every-other-day-uk"
 CRON="0 5 * * 1,3,5"
-BODY='{"overrides":{"containerOverrides":[{"args":["run","--live-crawl","--slot","morning","--send-live"]}]}}'
+# Omit containerOverrides so roles/run.invoker (run.jobs.run) suffices;
+# Dockerfile CMD already runs ["run", "--live-crawl", "--send-live"] with default --slot=morning.
+BODY='{}'
 
 if gcloud scheduler jobs describe "${SCHED_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   gcloud scheduler jobs update http "${SCHED_NAME}" \
