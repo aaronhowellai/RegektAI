@@ -1,8 +1,10 @@
 :root {
+  color-scheme: light dark;
   --bg-page: #ffffff;
   --bg-surface: #f5f5f5;
   --bg-surface-hover: #ececec;
   --bg-pill: rgba(0, 0, 0, 0.045);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
   --ink: #000000;
   --ink-muted: #5d5d5d;
   --primary-bg: #000000;
@@ -24,6 +26,7 @@
     --bg-surface: #181818;
     --bg-surface-hover: #212121;
     --bg-pill: rgba(255, 255, 255, 0.08);
+    --scrollbar-thumb: rgba(255, 255, 255, 0.22);
     --ink: #ffffff;
     --ink-muted: #afafaf;
     --primary-bg: #ffffff;
@@ -41,6 +44,8 @@
 
 html {
   scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
