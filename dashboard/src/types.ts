@@ -48,6 +48,12 @@ export interface KORule {
   penalty: number;
 }
 
+export interface PolicyRuleItem {
+  title: string;
+  detail: string;
+  badge: string;
+}
+
 export interface DashboardMetrics {
   generated_at: string;
   data_source: string;
@@ -72,7 +78,7 @@ export interface DashboardMetrics {
   connectors: ConnectorMetric[];
   rubric_weights: RubricComponent[];
   ko_penalties: KORule[];
-  fp_rescue_rules: string[];
-  hard_ko_rules: string[];
+  fp_rescue_rules: PolicyRuleItem[];
+  hard_ko_rules: PolicyRuleItem[];
   model_evals: ModelEvalRow[];
 }

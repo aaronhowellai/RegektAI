@@ -69,8 +69,8 @@ const MOCK_METRICS: DashboardMetrics = {
     { rule: "Seniority/YoE", penalty: 15 },
     { rule: "Security Clearance", penalty: 35 },
   ],
-  fp_rescue_rules: ["OR-list languages"],
-  hard_ko_rules: ["Seniority / YoE > max_yoe_required"],
+  fp_rescue_rules: [{ title: "OR-list languages", detail: "Accepts any listed language", badge: "Rescued" }],
+  hard_ko_rules: [{ title: "Seniority / YoE ceiling", detail: "Exceeds max YoE", badge: "-15 to -22 pts · <= 40" }],
   model_evals: [
     {
       model_label: "gpt-6-luna:low",

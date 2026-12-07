@@ -372,25 +372,38 @@ export function App() {
               <div className="surface-card" role="tabpanel">
                 <div className="ko-grid">
                   <div>
-                    <h3>False-positive KO rescues</h3>
-                    <ul className="plain-list">
+                    <div className="card-title-row">
+                      <h3>False-positive rescues</h3>
+                      <span className="card-sub">Stage 2 LLM overrides</span>
+                    </div>
+                    <div className="rule-stack">
                       {metrics.fp_rescue_rules.map((r) => (
-                        <li key={r}>{r}</li>
+                        <div key={r.title} className="rule-row">
+                          <div>
+                            <div className="rule-title">{r.title}</div>
+                            <div className="rule-detail">{r.detail}</div>
+                          </div>
+                          <span className="rule-badge rule-badge-rescue">
+                            <span className="rule-dot-rescue" aria-hidden="true" />
+                            {r.badge}
+                          </span>
+                        </div>
                       ))}
-                    </ul>
+                    </div>
                   </div>
                   <div>
-                    <h3>Hard KO gates &amp; regex penalties</h3>
-                    <ul className="plain-list">
+                    <div className="card-title-row">
+                      <h3>Hard KO gates</h3>
+                      <span className="card-sub">Regex penalty · LLM cap</span>
+                    </div>
+                    <div className="rule-stack">
                       {metrics.hard_ko_rules.map((r) => (
-                        <li key={r}>{r}</li>
-                      ))}
-                    </ul>
-                    <div style={{ marginTop: 16 }}>
-                      {metrics.ko_penalties.map((p) => (
-                        <div key={p.rule} className="penalty-row">
-                          <span>{p.rule}</span>
-                          <span className="mono penalty-val">-{p.penalty.toFixed(0)} pts</span>
+                        <div key={r.title} className="rule-row">
+                          <div>
+                            <div className="rule-title">{r.title}</div>
+                            <div className="rule-detail">{r.detail}</div>
+                          </div>
+                          <span className="rule-badge rule-badge-ko mono">{r.badge}</span>
                         </div>
                       ))}
                     </div>
