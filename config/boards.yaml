@@ -1,373 +1,373 @@
 # Curated 3-Vertical UK ATS Board & Curated Feed Registry (190 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
 # Supported connectors: ashby, greenhouse, lever, workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, hn_hiring, remotive
-# Verticals: gds_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
+# Verticals: previous_job_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
 
 boards:
-  # --- Vertical 1: GDS-Parity (AI & Automation / Workflow / Applied AI / DevTools) [22 boards] ---
+  # --- Vertical 1: Previous-Job-Parity (AI & Automation / Workflow / Applied AI / DevTools) ---
   - company: "n8n"
     ats: ashby
     slug: "n8n"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Plain"
     ats: ashby
     slug: "plain"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "PolyAI"
     ats: greenhouse
     slug: "polyai"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Primer"
     ats: ashby
     slug: "primer"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "LangChain"
     ats: ashby
     slug: "langchain"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "PostHog"
     ats: ashby
     slug: "posthog"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "incident.io"
     ats: ashby
     slug: "incident"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Supabase"
     ats: ashby
     slug: "supabase"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Grafana Labs"
     ats: greenhouse
     slug: "grafanalabs"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Databricks"
     ats: greenhouse
     slug: "databricks"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Vanta"
     ats: ashby
     slug: "vanta"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Celonis"
     ats: greenhouse
     slug: "celonis"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Intercom"
     ats: greenhouse
     slug: "intercom"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Fivetran"
     ats: greenhouse
     slug: "fivetran"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Scale AI"
     ats: greenhouse
     slug: "scaleai"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Figma"
     ats: greenhouse
     slug: "figma"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Vercel"
     ats: greenhouse
     slug: "vercel"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Attio"
     ats: ashby
     slug: "attio"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Contentful"
     ats: greenhouse
     slug: "contentful"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Dust"
     ats: ashby
     slug: "dust"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Airtable"
     ats: greenhouse
     slug: "airtable"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Notion"
     ats: ashby
     slug: "notion"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Anyscale"
     ats: ashby
     slug: "anyscale"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Beamery"
     ats: ashby
     slug: "beamery"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "ClickHouse"
     ats: ashby
     slug: "clickhouse"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Clerk"
     ats: ashby
     slug: "clerk"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "LiveKit"
     ats: ashby
     slug: "livekit"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Paddle"
     ats: ashby
     slug: "paddle"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Pinecone"
     ats: ashby
     slug: "pinecone"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Plaid"
     ats: ashby
     slug: "plaid"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Prefect"
     ats: ashby
     slug: "prefect"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Ramp"
     ats: ashby
     slug: "ramp"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Sanity"
     ats: ashby
     slug: "sanity"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Temporal"
     ats: ashby
     slug: "temporal"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Trigger.dev"
     ats: ashby
     slug: "triggerdev"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "TrueLayer"
     ats: ashby
     slug: "truelayer"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Algolia"
     ats: greenhouse
     slug: "algolia"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Dataiku"
     ats: greenhouse
     slug: "dataiku"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Elastic"
     ats: greenhouse
     slug: "elastic"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "GitLab"
     ats: greenhouse
     slug: "gitlab"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "LaunchDarkly"
     ats: greenhouse
     slug: "launchdarkly"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "PlanetScale"
     ats: greenhouse
     slug: "planetscale"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Samsara"
     ats: greenhouse
     slug: "samsara"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Storyblok"
     ats: greenhouse
     slug: "storyblok"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Tailscale"
     ats: greenhouse
     slug: "tailscale"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Typeform"
     ats: greenhouse
     slug: "typeform"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Nexthink"
     ats: smartrecruiters
     slug: "Nexthink"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Yapily"
     ats: workable
     slug: "yapily"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Apollo GraphQL"
     ats: ashby
     slug: "apollo"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Coder"
     ats: ashby
     slug: "coder"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Drata"
     ats: ashby
     slug: "drata"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Hex"
     ats: ashby
     slug: "hex"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Lightdash"
     ats: ashby
     slug: "lightdash"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Omni"
     ats: ashby
     slug: "omni"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Pennylane"
     ats: ashby
     slug: "pennylane"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Socket"
     ats: ashby
     slug: "socket"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Braze"
     ats: greenhouse
     slug: "braze"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Buildkite"
     ats: greenhouse
     slug: "buildkite"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Chainguard"
     ats: greenhouse
     slug: "chainguard"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "CircleCI"
     ats: greenhouse
     slug: "circleci"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Cockroach Labs"
     ats: greenhouse
     slug: "cockroachlabs"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Cribl"
     ats: greenhouse
     slug: "cribl"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Customer.io"
     ats: greenhouse
     slug: "customerio"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Fastly"
     ats: greenhouse
     slug: "fastly"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Honeycomb"
     ats: greenhouse
     slug: "honeycomb"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Mixpanel"
     ats: greenhouse
     slug: "mixpanel"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Netlify"
     ats: greenhouse
     slug: "netlify"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Orca Security"
     ats: greenhouse
     slug: "orcasecurity"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "SingleStore"
     ats: greenhouse
     slug: "singlestore"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Starburst"
     ats: greenhouse
     slug: "starburst"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Workato"
     ats: greenhouse
     slug: "workato"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Pigment"
     ats: lever
     slug: "pigment"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   - company: "Remotive Software Dev"
     ats: remotive
     slug: "software-dev"
-    vertical: gds_parity
+    vertical: previous_job_parity
 
   # --- Vertical 2: Junior / Early-Career UK AI, Tech & Fintech [15 boards] ---
   - company: "Monzo"

@@ -1,7 +1,7 @@
 export type CurrencyCode = "GBP" | "USD";
 
 export interface VerticalMetric {
-  key: "gds_parity" | "junior_ai" | "ai_startup" | string;
+  key: "previous_job_parity" | "junior_ai" | "ai_startup" | string;
   label: string;
   description: string;
   boards_count: number;

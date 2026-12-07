@@ -9,7 +9,7 @@
 ## Dashboard v1 (P0 Scope — Read-Only Single-Page Scroll)
 - **Top Bar:** Brand wordmark, anchor pills (`Overview · Sources · Evaluation`), last-updated metadata, and currency switcher (**GBP £ default**, dropdown to **USD $**).
 - **Overview:** Cost per 100 JDs (live FX-converted), JDs sourced (boards + connectors), average score of returned JDs (vs. gate threshold), and returned/screened summary.
-- **Sources:** Distribution of returned/sourced JDs across the 3 verticals (`gds_parity`, `junior_ai`, `ai_startup`) and breakdown by ATS connector with progressive disclosure for top companies.
+- **Sources:** Distribution of returned/sourced jobs across the 3 verticals (`previous_job_parity`, `junior_ai`, `ai_startup`) and breakdown by ATS connector with progressive disclosure for company samples.
 - **Evaluation:** Reductive 3-stage pipeline summary decoupled into pill tabs (`Rubric Weights`, `KO Rules`, `Model Evals`) backed by live scorer constants and benchmark telemetry.
 
 ## Bookmarked Backlog (P1 — Deferred)

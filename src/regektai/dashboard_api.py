@@ -26,8 +26,8 @@ from regektai.crawler import BoardTarget, load_board_registry
 from regektai.scorer import KO_PENALTIES, RUBRIC_WEIGHTS
 
 VERTICAL_META: dict[str, dict[str, str]] = {
-    "gds_parity": {
-        "label": "GDS-Parity",
+    "previous_job_parity": {
+        "label": "Previous-Job-Parity",
         "description": "AI automation, workflow platforms, and developer tools",
     },
     "junior_ai": {
@@ -175,10 +175,12 @@ def _load_run_records(root: Path, boards: list[BoardTarget]) -> tuple[list[dict[
                 continue
             comp = str(row.get("company") or "")
             board = company_to_board.get(comp.lower())
+            raw_v = str(row.get("vertical") or (board.vertical if board else "ai_startup"))
+            norm_v = "previous_job_parity" if raw_v == "gds_parity" else raw_v
             records.append(
                 {
                     "company": comp,
-                    "vertical": str(row.get("vertical") or (board.vertical if board else "ai_startup")),
+                    "vertical": norm_v,
                     "ats": board.ats if board else "other",
                     "score": float(row.get("adjusted_score") or row.get("effective_score") or 0.0),
                     "returned": bool(row.get("included_in_digest"))

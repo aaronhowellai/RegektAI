@@ -22,7 +22,7 @@ Chrome, navigation, and primary actions remain strictly **monochrome**. Color is
 | Ink primary | `#000000` | `#FFFFFF` | Headings, primary values |
 | Ink muted | `#5D5D5D` | `#AFAFAF` | Labels, metadata, sublines |
 | Primary action | `#000000` (ink `#FFFFFF`) | `#FFFFFF` (ink `#000000`) | Active pill tab |
-| Vertical 1 (`gds_parity`) | `#2C67C5` (OpenAI Blue) | `#2C67C5` | Chart bar & legend dot |
+| Vertical 1 (`previous_job_parity`) | `#2C67C5` (OpenAI Blue) | `#2C67C5` | Chart bar & legend dot |
 | Vertical 2 (`junior_ai`) | `#F6C543` (text `#95611F`) | `#F6C543` (text `#FAE598`) | Chart bar & legend dot |
 | Vertical 3 (`ai_startup`) | `#53B559` (text `#2C6732`) | `#53B559` (text `#9FDDB1`) | Chart bar & legend dot |
 | Alert / Hard KO | `#DE282F` (Signal Red) | `#DE282F` | Failure / KO indicators only |

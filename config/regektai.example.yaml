@@ -41,7 +41,7 @@ filtering:
   send_if_empty: false
 
 verticals:
-  gds_parity: true
+  previous_job_parity: true
   junior_ai: true
   ai_startup: true
 
