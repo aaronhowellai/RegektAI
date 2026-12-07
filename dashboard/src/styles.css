@@ -3,7 +3,10 @@
   --bg-page: #ffffff;
   --bg-surface: #f5f5f5;
   --bg-surface-hover: #ececec;
+  --bg-hover-subtle: rgba(0, 0, 0, 0.04);
   --bg-pill: rgba(0, 0, 0, 0.045);
+  --border-subtle: rgba(0, 0, 0, 0.10);
+  --border-control: rgba(0, 0, 0, 0.16);
   --scrollbar-thumb: rgba(0, 0, 0, 0.18);
   --ink: #000000;
   --ink-muted: #5d5d5d;
@@ -25,7 +28,10 @@
     --bg-page: #000000;
     --bg-surface: #181818;
     --bg-surface-hover: #212121;
+    --bg-hover-subtle: rgba(255, 255, 255, 0.06);
     --bg-pill: rgba(255, 255, 255, 0.08);
+    --border-subtle: rgba(255, 255, 255, 0.12);
+    --border-control: rgba(255, 255, 255, 0.20);
     --scrollbar-thumb: rgba(255, 255, 255, 0.22);
     --ink: #ffffff;
     --ink-muted: #afafaf;
@@ -176,17 +182,18 @@ a:focus-visible {
 
 .currency-select {
   appearance: none;
-  background-color: var(--bg-surface);
-  border: none;
+  background-color: transparent;
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-pill);
   padding: 7px 32px 7px 14px;
   font-size: 0.85rem;
   font-weight: 500;
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .currency-select:hover {
-  background-color: var(--bg-surface-hover);
+  background-color: var(--bg-hover-subtle);
 }
 
 .select-chevron {
@@ -224,7 +231,8 @@ a:focus-visible {
 }
 
 .surface-card {
-  background-color: var(--bg-surface);
+  background-color: transparent;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   padding: 22px 24px;
 }
@@ -405,8 +413,8 @@ a:focus-visible {
 }
 
 .disclosure-btn {
-  background-color: var(--bg-page);
-  border: none;
+  background-color: transparent;
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-pill);
   padding: 6px 14px;
   font-size: 0.82rem;
@@ -414,15 +422,16 @@ a:focus-visible {
   color: var(--ink);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .disclosure-btn:hover {
-  background-color: var(--bg-surface-hover);
+  background-color: var(--bg-hover-subtle);
 }
 
 .disclosure-btn[aria-expanded="true"] {
   background-color: var(--primary-bg);
+  border-color: var(--primary-bg);
   color: var(--primary-ink);
 }
 
@@ -437,7 +446,8 @@ a:focus-visible {
   font-size: 0.76rem;
   padding: 3px 10px;
   border-radius: var(--radius-pill);
-  background-color: var(--bg-page);
+  background-color: transparent;
+  border: 1px solid var(--border-subtle);
   color: var(--ink);
 }
 
@@ -471,7 +481,8 @@ a:focus-visible {
   flex-wrap: wrap;
   gap: 6px;
   padding: 4px;
-  background-color: var(--bg-surface);
+  background-color: transparent;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   margin-bottom: 20px;
 }
@@ -516,7 +527,6 @@ a:focus-visible {
 .rule-stack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .rule-row {
@@ -524,9 +534,13 @@ a:focus-visible {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  background-color: var(--bg-page);
-  border-radius: 6px;
-  padding: 12px 14px;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rule-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
 }
 
 .rule-title {
@@ -615,7 +629,8 @@ a:focus-visible {
   font-weight: 500;
   padding: 3px 10px;
   border-radius: var(--radius-pill);
-  background-color: var(--bg-page);
+  background-color: transparent;
+  border: 1px solid var(--border-control);
   color: var(--ink);
 }
 
