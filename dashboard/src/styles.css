@@ -432,7 +432,7 @@ a:focus-visible {
 
 .disclosure-btn[aria-expanded="true"] {
   background-color: var(--bg-surface-hover);
-  border-color: var(--border-control);
+  border-color: transparent;
   color: var(--ink);
 }
 
