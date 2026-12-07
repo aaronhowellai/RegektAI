@@ -92,6 +92,12 @@ class KORule(BaseModel):
     penalty: float
 
 
+class PolicyRuleItem(BaseModel):
+    title: str
+    detail: str
+    badge: str
+
+
 class DashboardMetricsResponse(BaseModel):
     generated_at: str
     data_source: str
@@ -116,8 +122,8 @@ class DashboardMetricsResponse(BaseModel):
     connectors: list[ConnectorMetric]
     rubric_weights: list[RubricComponent]
     ko_penalties: list[KORule]
-    fp_rescue_rules: list[str]
-    hard_ko_rules: list[str]
+    fp_rescue_rules: list[PolicyRuleItem]
+    hard_ko_rules: list[PolicyRuleItem]
     model_evals: list[ModelEvalRow]
 
 
@@ -372,18 +378,58 @@ def build_dashboard_metrics(root: Path | None = None) -> DashboardMetricsRespons
         rubric_weights=rubric_rows,
         ko_penalties=ko_rows,
         fp_rescue_rules=[
-            "OR-list languages (e.g. Python, Go, or TypeScript)",
-            "Optional / desirable YoE or degree requirements",
-            "CS fundamentals requested without mandatory CS degree",
-            "Employer-sponsored clearance (not required on day one)",
-            "Non-candidate years mentioned (company age or CTO tenure)",
+            PolicyRuleItem(
+                title="OR-list languages",
+                detail="Accepts any listed language (e.g. Python, Go, or TypeScript)",
+                badge="Rescued",
+            ),
+            PolicyRuleItem(
+                title="Optional or desirable gates",
+                detail="YoE or degree listed strictly under Nice to Have / Bonus",
+                badge="Rescued",
+            ),
+            PolicyRuleItem(
+                title="CS fundamentals",
+                detail="Asks for data structures / HTTP fundamentals without a CS degree",
+                badge="Rescued",
+            ),
+            PolicyRuleItem(
+                title="Sponsored clearance",
+                detail="Clearance eligibility only; employer sponsors from scratch",
+                badge="Rescued",
+            ),
+            PolicyRuleItem(
+                title="Non-candidate tenure",
+                detail="Years mentioned refer to company age or leadership background",
+                badge="Rescued",
+            ),
         ],
         hard_ko_rules=[
-            "Seniority / YoE > max_yoe_required or Staff/Lead/Principal scope (cap <= 40)",
-            "Mandatory CS/STEM/PhD or Oxbridge/Russell Group degree gate",
-            "Pre-existing active SC/DV security clearance required on day one",
-            "US-only, non-UK country-only remote, or non-target UK on-site city",
-            "Paid training course or placement fee-bond scheme",
+            PolicyRuleItem(
+                title="Seniority / YoE ceiling",
+                detail="Requires > max YoE or Staff/Lead/Principal scope",
+                badge=f"-{int(KO_PENALTIES['Seniority/YoE'])} to -{int(KO_PENALTIES['Seniority/YoE (Title + JD)'])} pts · <= 40",
+            ),
+            PolicyRuleItem(
+                title="Mandatory STEM / PhD degree",
+                detail="Requires CS/STEM degree, PhD, or Oxbridge/Russell Group gate",
+                badge=f"-{int(KO_PENALTIES['CS/STEM Degree'])} pts · <= 40",
+            ),
+            PolicyRuleItem(
+                title="Active SC/DV clearance",
+                detail="Pre-existing UK security clearance required on day one",
+                badge=f"-{int(KO_PENALTIES['Security Clearance'])} pts · <= 40",
+            ),
+            PolicyRuleItem(
+                title="Non-target location",
+                detail="US-only, non-UK country-only remote, or non-target UK on-site city",
+                badge=f"-{int(KO_PENALTIES['Non-Target Location'])} pts · <= 40",
+            ),
+            PolicyRuleItem(
+                title="Paid training / fee bond",
+                detail="Upfront tuition or placement exit-fee scheme (not direct hire)",
+                badge="Hard cap <= 40",
+            ),
         ],
         model_evals=model_evals,
     )

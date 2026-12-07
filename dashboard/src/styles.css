@@ -503,24 +503,58 @@ a:focus-visible {
   gap: 24px;
 }
 
-.plain-list {
-  margin: 12px 0 0;
-  padding-left: 18px;
+.rule-stack {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 0.86rem;
+}
+
+.rule-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  background-color: var(--bg-page);
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+
+.rule-title {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.rule-detail {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.rule-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.rule-badge-rescue {
   color: var(--ink-muted);
 }
 
-.penalty-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.84rem;
-  padding: 6px 0;
+.rule-dot-rescue {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-green);
 }
 
-.penalty-val {
+.rule-badge-ko {
   color: var(--accent-red);
 }
 
