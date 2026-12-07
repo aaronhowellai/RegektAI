@@ -5,8 +5,10 @@ Grounded in OpenAI's editorial web visual grammar (`openai.com/about/`, `openai.
 ## Typography
 
 From Google Fonts:
-- **Headings & UI body:** `Inter` — headings weight `500` (medium, never heavy `700`/`800`) with tight negative tracking (`-0.03em` on H1, `-0.025em` on H2/H3) and tight line-height (`1.08–1.2`); body weight `400`, `15px–16px`, line-height `1.6`.
-- **Numbers, costs, scores, and identifiers:** `JetBrains Mono` with `font-variant-numeric: tabular-nums`.
+- **Single-family sans (`Inter`):** Mirrors OpenAI's pure single-font editorial pages (`OpenAI Sans`).
+  - Headings: weight `500` (medium, never heavy `700`/`800`) with tight negative tracking (`-0.03em` on H1, `-0.025em` on H2/H3) and tight line-height (`1.08–1.2`).
+  - Body: weight `400`, `15px–16px`, line-height `1.6`.
+  - Numbers, costs, scores, and table columns: `Inter` with `font-variant-numeric: tabular-nums` (no monospace font outside literal code snippets).
 
 ## Color Tokens
 
