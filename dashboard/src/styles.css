@@ -205,12 +205,6 @@ a:focus-visible {
   margin-bottom: 28px;
 }
 
-.band-kicker {
-  font-size: 0.8rem;
-  color: var(--ink-muted);
-  letter-spacing: 0.01em;
-}
-
 .band-lead {
   font-size: 1rem;
   color: var(--ink-muted);
