@@ -634,8 +634,8 @@ a:focus-visible {
   font-weight: 500;
   padding: 3px 10px;
   border-radius: var(--radius-pill);
-  background-color: transparent;
-  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface-hover);
+  border: none;
   color: var(--ink);
 }
 
