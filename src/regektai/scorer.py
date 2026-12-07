@@ -8,6 +8,21 @@ from pydantic import BaseModel
 from regektai.profile import CandidateProfile
 from regektai.verifier import JobCandidate
 
+RUBRIC_WEIGHTS: dict[str, float] = {
+    "core_skills": 55.0,
+    "title_fit": 20.0,
+    "secondary_skills": 15.0,
+    "location": 10.0,
+}
+
+KO_PENALTIES: dict[str, float] = {
+    "Seniority/YoE": 15.0,
+    "Seniority/YoE (Title + JD)": 22.0,
+    "CS/STEM Degree": 18.0,
+    "Security Clearance": 35.0,
+    "Non-Target Location": 35.0,
+}
+
 
 class RawATSJob(BaseModel):
     """Normalised job posting returned by any ATS board connector."""
