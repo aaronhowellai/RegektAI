@@ -431,13 +431,13 @@ a:focus-visible {
 }
 
 .disclosure-btn[aria-expanded="true"] {
-  background-color: transparent;
+  background-color: var(--bg-surface-hover);
   border-color: var(--border-control);
   color: var(--ink);
 }
 
 .disclosure-btn[aria-expanded="true"]:hover {
-  background-color: var(--bg-hover-subtle);
+  background-color: var(--bg-surface);
 }
 
 .company-chips {
