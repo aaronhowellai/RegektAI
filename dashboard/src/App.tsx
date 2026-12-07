@@ -272,7 +272,7 @@ export function App() {
                     aria-expanded={showCompanies}
                     onClick={() => setShowCompanies((prev) => !prev)}
                   >
-                    {showCompanies ? "Hide sample" : "View sample"}
+                    {showCompanies ? "Hide companies" : "View companies"}
                   </button>
                 </div>
 
