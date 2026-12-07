@@ -89,10 +89,14 @@ class VerticalsConfig(BaseModel):
 
 
 class LLMVerifierConfig(BaseModel):
-    provider: Literal["openai", "vertexai", "google-genai", "offline"] = "openai"
+    provider: Literal["openai", "openrouter", "vertexai", "google-genai", "offline"] = "openai"
     model: str = "gpt-6-luna"
     thinking_budget: int = Field(default=512, ge=0, le=8192)
-    reasoning_effort: Literal["none", "low", "medium", "high"] = "medium"
+    reasoning_effort: Literal["none", "low", "medium", "high"] = "low"
+    backup_provider: Literal["openrouter", "none"] = "openrouter"
+    backup_model: str = "meta/muse-ember"
+    backup_reasoning_effort: Literal["none", "low", "medium", "high"] = "low"
+    backup_circuit_breaker_threshold: int = Field(default=2, ge=1, le=10)
     enable_agent_audit: bool = True
     min_raw_score_for_llm: float = Field(default=50.0, ge=0.0, le=100.0)
     max_llm_candidates_per_run: int = Field(default=50, ge=5, le=200)

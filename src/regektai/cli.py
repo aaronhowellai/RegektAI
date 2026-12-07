@@ -19,7 +19,12 @@ from regektai.runlog import RunLogEntry, RunLogger
 from regektai.scorer import score_raw_job
 from regektai.store import SQLiteStateStore, StateStore, make_job_fingerprint
 from regektai.triage import decide_triage_action, heuristic_classify_email
-from regektai.verifier import JobCandidate, resolve_verifier_mode, verify_job_with_gemini
+from regektai.verifier import (
+    FallbackCircuitBreaker,
+    JobCandidate,
+    resolve_verifier_mode,
+    verify_job_with_fallback,
+)
 
 SAMPLE_CANDIDATES = [
     JobCandidate(
@@ -180,21 +185,26 @@ def cmd_run(args: argparse.Namespace) -> int:
     if len(eligible) > max_llm:
         eligible = eligible[:max_llm]
 
-    def _verify_stage2(cand: JobCandidate) -> tuple[object, list[str]]:
-        ver = verify_job_with_gemini(cand, cfg.llm_verifier, profile=profile)
+    breaker = FallbackCircuitBreaker(threshold=cfg.llm_verifier.backup_circuit_breaker_threshold)
+
+    def _verify_stage2(cand: JobCandidate) -> tuple[object, list[str], str]:
+        ver, used_tag = verify_job_with_fallback(cand, cfg.llm_verifier, profile=profile, breaker=breaker)
         tools_used: list[str] = []
         if (
-            verifier_mode == "openai"
+            used_tag.startswith("openai:")
             and cfg.llm_verifier.enable_agent_audit
             and ver.true_verdict != "SKIP"
             and ver.adjusted_score >= cfg.filtering.min_score_threshold
         ):
-            ver, tools_used = audit_job_with_agent(
-                cand, ver, cfg.llm_verifier, profile=profile, store=store
-            )
-        return ver, tools_used
+            try:
+                ver, tools_used = audit_job_with_agent(
+                    cand, ver, cfg.llm_verifier, profile=profile, store=store
+                )
+            except Exception as exc:  # noqa: BLE001
+                breaker.record_failure(f"agent_audit:{type(exc).__name__}")
+        return ver, tools_used, used_tag
 
-    verified_pairs: list[tuple[JobCandidate, str, object, list[str]]] = []
+    verified_pairs: list[tuple[JobCandidate, str, object, list[str], str]] = []
     max_llm_workers = 1 if verifier_mode == "offline" else min(12, max(1, len(eligible)))
     with ThreadPoolExecutor(max_workers=max_llm_workers) as pool:
         futs = {
@@ -203,11 +213,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         }
         for fut in as_completed(futs):
             c, fp = futs[fut]
-            ver, tools_used = fut.result()
-            verified_pairs.append((c, fp, ver, tools_used))
+            ver, tools_used, used_tag = fut.result()
+            verified_pairs.append((c, fp, ver, tools_used, used_tag))
 
-    scored_matches: list[tuple[JobCandidate, DigestMatchItem, str, object, list[str]]] = []
-    for c, fp, ver, tools_used in verified_pairs:
+    if breaker.is_tripped:
+        print(
+            f"[CIRCUIT BREAKER] Primary verifier tripped ({breaker.last_error[:120]}); "
+            f"routed to backup openrouter:{cfg.llm_verifier.backup_model}:{cfg.llm_verifier.backup_reasoning_effort}"
+        )
+
+    scored_matches: list[tuple[JobCandidate, DigestMatchItem, str, object, list[str], str]] = []
+    for c, fp, ver, tools_used, used_tag in verified_pairs:
         if ver.true_verdict != "SKIP" and ver.adjusted_score >= cfg.filtering.min_score_threshold:  # type: ignore[attr-defined]
             item = DigestMatchItem(
                 company=c.company,
@@ -221,7 +237,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 tech_stack=c.matched_skills,
                 false_positive_kos=ver.false_positive_kos,  # type: ignore[attr-defined]
             )
-            scored_matches.append((c, item, fp, ver, tools_used))
+            scored_matches.append((c, item, fp, ver, tools_used, used_tag))
         else:
             skip_reason = ver.skip_justification or f"Score {ver.adjusted_score:.1f} < {cfg.filtering.min_score_threshold:.1f}"  # type: ignore[attr-defined]
             skips.append(
@@ -247,7 +263,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     effective_score=c.effective_score,
                     regex_ko_flags=c.regex_ko_flags,
                     matched_skills=c.matched_skills,
-                    verifier_mode=verifier_tag,
+                    verifier_mode=used_tag,
                     verdict=ver.true_verdict,  # type: ignore[attr-defined]
                     adjusted_score=ver.adjusted_score,  # type: ignore[attr-defined]
                     false_positive_kos=ver.false_positive_kos,  # type: ignore[attr-defined]
@@ -259,7 +275,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             )
 
     scored_matches.sort(key=lambda tup: tup[1].adjusted_score, reverse=True)
-    for idx, (c, item, fp, ver, tools_used) in enumerate(scored_matches):
+    for idx, (c, item, fp, ver, tools_used, used_tag) in enumerate(scored_matches):
         included = idx < slot_cap
         if included:
             matches.append(item)
@@ -278,7 +294,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 effective_score=c.effective_score,
                 regex_ko_flags=c.regex_ko_flags,
                 matched_skills=c.matched_skills,
-                verifier_mode=verifier_tag,
+                verifier_mode=used_tag,
                 verdict=ver.true_verdict,  # type: ignore[attr-defined]
                 adjusted_score=ver.adjusted_score,  # type: ignore[attr-defined]
                 false_positive_kos=ver.false_positive_kos,  # type: ignore[attr-defined]

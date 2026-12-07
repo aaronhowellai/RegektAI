@@ -1,15 +1,46 @@
-"""Stage 2: Deterministic Structured-Output LLM Verifier (Gemini Flash + Thinking)."""
+"""Stage 2: Deterministic Structured-Output LLM Verifier with OpenRouter Circuit-Breaker Fallback."""
 
 from __future__ import annotations
 
 import os
 import re
+import threading
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from regektai.config import LLMVerifierConfig
 from regektai.profile import CandidateProfile
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+class FallbackCircuitBreaker:
+    """Thread-safe per-run circuit breaker: trips to backup provider after N consecutive primary failures."""
+
+    def __init__(self, threshold: int = 2) -> None:
+        self.threshold = max(1, threshold)
+        self._lock = threading.Lock()
+        self._consecutive_failures = 0
+        self._tripped = False
+        self.last_error: str = ""
+
+    @property
+    def is_tripped(self) -> bool:
+        with self._lock:
+            return self._tripped
+
+    def record_success(self) -> None:
+        with self._lock:
+            self._consecutive_failures = 0
+
+    def record_failure(self, err: str) -> bool:
+        with self._lock:
+            self._consecutive_failures += 1
+            self.last_error = err
+            if self._consecutive_failures >= self.threshold:
+                self._tripped = True
+            return self._tripped
 
 
 class JobCandidate(BaseModel):
@@ -51,11 +82,17 @@ Return strictly valid JSON matching the schema. Be concise and factual."""
 
 
 def resolve_verifier_mode(cfg: LLMVerifierConfig) -> tuple[str, str | None]:
-    """Return ('openai' | 'gemini' | 'vertexai' | 'offline', project_or_none) based on config & env."""
+    """Return ('openai' | 'openrouter' | 'gemini' | 'vertexai' | 'offline', project_or_none) based on config & env."""
     if cfg.provider == "offline":
         return "offline", None
+    if cfg.provider == "openrouter":
+        return ("openrouter", None) if os.getenv("OPENROUTER_API_KEY") else ("offline", None)
     if cfg.provider == "openai":
-        return ("openai", None) if os.getenv("OPENAI_API_KEY") else ("offline", None)
+        if os.getenv("OPENAI_API_KEY"):
+            return "openai", None
+        if cfg.backup_provider == "openrouter" and os.getenv("OPENROUTER_API_KEY"):
+            return "openrouter", None
+        return "offline", None
     if os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"):
         return "gemini", None
     project = cfg.gcp_project or os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("GCLOUD_PROJECT")
@@ -100,17 +137,137 @@ def _verify_job_with_openai(
     return response.output_parsed
 
 
+def _verify_job_with_openrouter(
+    candidate: JobCandidate,
+    *,
+    model: str,
+    reasoning_effort: str,
+    profile: CandidateProfile | None = None,
+) -> JDVerificationResult:
+    """Verify a candidate JD via OpenRouter Chat Completions with strict JSON schema + reasoning."""
+    from openai import OpenAI
+
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("OPENROUTER_API_KEY not configured")
+
+    schema = JDVerificationResult.model_json_schema()
+    schema["additionalProperties"] = False
+    schema["required"] = list(schema.get("properties", {}).keys())
+
+    client = OpenAI(
+        base_url=OPENROUTER_BASE_URL,
+        api_key=api_key,
+        default_headers={"HTTP-Referer": "https://github.com/RegektAI", "X-Title": "RegektAI"},
+    )
+    req_kwargs: dict[str, object] = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": _build_user_prompt(candidate, profile)},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "jd_verification_result",
+                "strict": True,
+                "schema": schema,
+            },
+        },
+        "extra_body": {
+            "reasoning": {"effort": reasoning_effort},
+            "provider": {"require_parameters": True},
+        },
+    }
+    if not model.startswith("openai/"):
+        req_kwargs["temperature"] = 0.0
+
+    resp = client.chat.completions.create(**req_kwargs)  # type: ignore[arg-type]
+    content = (resp.choices[0].message.content or "").strip()
+    if content.startswith("```"):
+        content = content.strip("`").removeprefix("json").strip()
+    return JDVerificationResult.model_validate_json(content)
+
+
+def verify_job_with_fallback(
+    candidate: JobCandidate,
+    cfg: LLMVerifierConfig,
+    *,
+    profile: CandidateProfile | None = None,
+    breaker: FallbackCircuitBreaker | None = None,
+) -> tuple[JDVerificationResult, str]:
+    """Verify a JD with automatic circuit-breaker failover from primary LLM to OpenRouter backup -> offline."""
+    mode, _ = resolve_verifier_mode(cfg)
+    if mode == "offline":
+        return verify_job_offline(candidate), "offline"
+
+    can_use_backup = cfg.backup_provider == "openrouter" and bool(os.getenv("OPENROUTER_API_KEY"))
+    backup_tag = f"openrouter:{cfg.backup_model}:{cfg.backup_reasoning_effort}"
+
+    # If primary is configured as openrouter directly
+    if mode == "openrouter":
+        target_model = cfg.model if cfg.provider == "openrouter" else cfg.backup_model
+        target_effort = cfg.reasoning_effort if cfg.provider == "openrouter" else cfg.backup_reasoning_effort
+        try:
+            res = _verify_job_with_openrouter(
+                candidate, model=target_model, reasoning_effort=target_effort, profile=profile
+            )
+            return res, f"openrouter:{target_model}:{target_effort}"
+        except Exception:  # noqa: BLE001
+            return verify_job_offline(candidate), "offline:fallback"
+
+    # If circuit breaker already tripped to OpenRouter backup, bypass primary immediately
+    if breaker is not None and breaker.is_tripped and can_use_backup:
+        try:
+            res = _verify_job_with_openrouter(
+                candidate,
+                model=cfg.backup_model,
+                reasoning_effort=cfg.backup_reasoning_effort,
+                profile=profile,
+            )
+            return res, backup_tag
+        except Exception:  # noqa: BLE001
+            return verify_job_offline(candidate), "offline:fallback"
+
+    # Attempt primary verifier
+    primary_tag = f"{mode}:{cfg.model}:{cfg.reasoning_effort}" if mode == "openai" else f"{mode}:{cfg.model}"
+    try:
+        res = verify_job_with_gemini(candidate, cfg, profile=profile)
+        if breaker is not None:
+            breaker.record_success()
+        return res, primary_tag
+    except Exception as exc:  # noqa: BLE001
+        if breaker is not None:
+            breaker.record_failure(f"{type(exc).__name__}: {exc}")
+        if can_use_backup:
+            try:
+                res = _verify_job_with_openrouter(
+                    candidate,
+                    model=cfg.backup_model,
+                    reasoning_effort=cfg.backup_reasoning_effort,
+                    profile=profile,
+                )
+                return res, backup_tag
+            except Exception:  # noqa: BLE001
+                return verify_job_offline(candidate), "offline:fallback"
+        return verify_job_offline(candidate), "offline:fallback"
+
+
 def verify_job_with_gemini(
     candidate: JobCandidate,
     cfg: LLMVerifierConfig,
     profile: CandidateProfile | None = None,
 ) -> JDVerificationResult:
-    """Verify a candidate JD using the configured LLM provider (Vertex AI, Gemini API, OpenAI, or offline)."""
+    """Verify a candidate JD using the configured LLM provider (Vertex AI, Gemini API, OpenAI, OpenRouter, or offline)."""
     mode, project = resolve_verifier_mode(cfg)
     if mode == "offline":
         return verify_job_offline(candidate)
     if mode == "openai":
         return _verify_job_with_openai(candidate, cfg, profile=profile)
+    if mode == "openrouter":
+        target_model = cfg.model if cfg.provider == "openrouter" else cfg.backup_model
+        target_effort = cfg.reasoning_effort if cfg.provider == "openrouter" else cfg.backup_reasoning_effort
+        return _verify_job_with_openrouter(candidate, model=target_model, reasoning_effort=target_effort, profile=profile)
 
     from google import genai
     from google.genai import types

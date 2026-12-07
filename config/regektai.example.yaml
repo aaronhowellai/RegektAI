@@ -48,7 +48,11 @@ verticals:
 llm_verifier:
   provider: "openai"
   model: "gpt-6-luna"
-  reasoning_effort: "medium"
+  reasoning_effort: "low"
+  backup_provider: "openrouter"
+  backup_model: "meta/muse-ember"
+  backup_reasoning_effort: "low"
+  backup_circuit_breaker_threshold: 2
   thinking_budget: 512
   # Only invoke LLM verifier on JDs scoring >= this raw threshold or with potentially false KOs
   min_raw_score_for_llm: 50.0

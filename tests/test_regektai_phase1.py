@@ -34,7 +34,14 @@ from regektai.scorer import RawATSJob, is_uk_or_target_location, normalise_uk_lo
 from regektai.store import SQLiteStateStore, make_job_fingerprint
 from regektai.theme import EmailDesignTokens
 from regektai.triage import EmailCategory, EmailTriageResult, decide_triage_action, heuristic_classify_email
-from regektai.verifier import JobCandidate, resolve_verifier_mode, verify_job_offline
+from regektai.verifier import (
+    FallbackCircuitBreaker,
+    JDVerificationResult,
+    JobCandidate,
+    resolve_verifier_mode,
+    verify_job_offline,
+    verify_job_with_fallback,
+)
 
 
 def test_daily_cap_bounds_and_split() -> None:
@@ -480,7 +487,11 @@ def test_openai_luna_verifier_mode_resolution(monkeypatch) -> None:
     cfg_low = LLMVerifierConfig(provider="openai", model="gpt-6-luna", reasoning_effort="low")
     cfg_med = LLMVerifierConfig(provider="openai", model="gpt-6-luna", reasoning_effort="medium")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     assert resolve_verifier_mode(cfg_low) == ("offline", None)
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-placeholder")
+    assert resolve_verifier_mode(cfg_low) == ("openrouter", None)
 
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-placeholder")
     assert resolve_verifier_mode(cfg_low) == ("openai", None)
@@ -587,3 +598,68 @@ def test_firestore_state_store_adapter_and_cv_env(monkeypatch) -> None:
     )
     cv_out = execute_agent_tool("read_candidate_cv", "{}", candidate=cand, profile=profile, store=fs_store)
     assert "Secret Manager CV" in cv_out
+
+
+def test_circuit_breaker_failover_to_openrouter_backup(monkeypatch) -> None:
+    """Verify primary failure trips circuit breaker to OpenRouter muse-ember:low, bypassing primary on subsequent JDs."""
+    from regektai import verifier as ver_mod
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-openrouter")
+
+    cfg = RegektConfig().llm_verifier
+    assert cfg.model == "gpt-6-luna"
+    assert cfg.reasoning_effort == "low"
+    assert cfg.backup_provider == "openrouter"
+    assert cfg.backup_model == "meta/muse-ember"
+    assert cfg.backup_reasoning_effort == "low"
+
+    cand = JobCandidate(
+        company="Northstar AI",
+        title="AI Engineer",
+        location="London, UK",
+        url="https://example.com/1",
+        vertical="ai_startup",
+        jd_text="Python, TypeScript, LLMs, 1-3 years experience.",
+        raw_score=88.0,
+        effective_score=88.0,
+    )
+    fake_backup_res = JDVerificationResult(
+        true_verdict="APPLY_PRIORITY",
+        adjusted_score=86.0,
+        yoe_requirement_read="1-3 years",
+        one_line_fit_reason="Strong AI/Python match.",
+        confidence=0.95,
+    )
+
+    primary_calls = 0
+    backup_calls = 0
+
+    def _boom(*args, **kwargs):
+        nonlocal primary_calls
+        primary_calls += 1
+        raise RuntimeError("429 Rate limit reached")
+
+    def _backup(*args, **kwargs):
+        nonlocal backup_calls
+        backup_calls += 1
+        return fake_backup_res
+
+    monkeypatch.setattr(ver_mod, "verify_job_with_gemini", _boom)
+    monkeypatch.setattr(ver_mod, "_verify_job_with_openrouter", _backup)
+
+    breaker = FallbackCircuitBreaker(threshold=2)
+    r1, tag1 = verify_job_with_fallback(cand, cfg, breaker=breaker)
+    assert tag1 == "openrouter:meta/muse-ember:low"
+    assert r1.adjusted_score == 86.0
+    assert not breaker.is_tripped
+
+    r2, tag2 = verify_job_with_fallback(cand, cfg, breaker=breaker)
+    assert tag2 == "openrouter:meta/muse-ember:low"
+    assert breaker.is_tripped
+
+    # 3rd call must bypass primary completely because circuit breaker is tripped
+    r3, tag3 = verify_job_with_fallback(cand, cfg, breaker=breaker)
+    assert tag3 == "openrouter:meta/muse-ember:low"
+    assert primary_calls == 2
+    assert backup_calls == 3

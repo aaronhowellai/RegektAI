@@ -60,7 +60,7 @@ gcloud run jobs deploy "${JOB_NAME}" \
   --task-timeout=15m \
   --max-retries=1 \
   --set-env-vars="REGEKTAI_STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},REGEKTAI_RECIPIENT_NAME=${RECIPIENT_NAME},REGEKTAI_RECIPIENT_EMAIL=${RECIPIENT_EMAIL}" \
-  --set-secrets="OPENAI_API_KEY=regektai-openai-api-key:latest,GMAIL_TOKEN_JSON=regektai-gmail-token:latest,REGEKTAI_CV_TEXT=regektai-cv-text:latest"
+  --set-secrets="OPENAI_API_KEY=regektai-openai-api-key:latest,OPENROUTER_API_KEY=regektai-openrouter-api-key:latest,GMAIL_TOKEN_JSON=regektai-gmail-token:latest,REGEKTAI_CV_TEXT=regektai-cv-text:latest"
 
 echo "=== 6. Scheduling weekday UK morning trigger (07:30 Mon-Fri Europe/London) ==="
 RUN_URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/${JOB_NAME}:run"
