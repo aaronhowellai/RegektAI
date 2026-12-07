@@ -23,13 +23,13 @@ function formatConnectorName(ats: string): string {
 }
 
 function verticalSegmentClass(key: string): string {
-  if (key === "gds_parity") return "bar-seg-gds";
+  if (key === "previous_job_parity") return "bar-seg-parity";
   if (key === "junior_ai") return "bar-seg-junior";
   return "bar-seg-startup";
 }
 
 function verticalDotClass(key: string): string {
-  if (key === "gds_parity") return "dot dot-gds";
+  if (key === "previous_job_parity") return "dot dot-parity";
   if (key === "junior_ai") return "dot dot-junior";
   return "dot dot-startup";
 }

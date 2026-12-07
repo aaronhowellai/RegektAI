@@ -42,7 +42,7 @@ class BoardTarget(BaseModel):
         "remotive",
     ]
     slug: str
-    vertical: Literal["gds_parity", "junior_ai", "ai_startup"]
+    vertical: Literal["previous_job_parity", "junior_ai", "ai_startup"]
 
 
 def strip_html(raw: str) -> str:

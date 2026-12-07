@@ -69,7 +69,7 @@ SPECS: list[dict] = [
     # =========================================================================
     _spec(
         "clean_01", "clean_strong_match", "Northstar Workflows", "AI Automation Engineer",
-        "London, UK", "gds_parity", True, 78, 98, False,
+        "London, UK", "previous_job_parity", True, 78, 98, False,
         """The Role:
 Join our Applied AI team in London (hybrid, 2 days/week) to build production LLM agents, RAG pipelines,
 and workflow automations using Python, FastAPI, n8n, TypeScript, and PostgreSQL on GCP.
@@ -130,7 +130,7 @@ Requirements:
     ),
     _spec(
         "clean_06", "clean_strong_match", "CamBridge BioTools", "Full-Stack Software Engineer",
-        "Cambridge, UK", "gds_parity", True, 75, 95, False,
+        "Cambridge, UK", "previous_job_parity", True, 75, 95, False,
         """The Role:
 Build scientific workflow automation tools and AI-assisted search interfaces for life-sciences teams
 from our Cambridge office (flexible hybrid).
@@ -141,7 +141,7 @@ Requirements:
     ),
     _spec(
         "clean_07", "clean_strong_match", "RelayFlow", "Workflow & Integrations Engineer",
-        "UK Remote", "gds_parity", True, 76, 97, False,
+        "UK Remote", "previous_job_parity", True, 76, 97, False,
         """The Role:
 Own our core automation engine, connector SDK, and AI-powered workflow builder. Remote anywhere in the UK.
 You will work with:
@@ -172,7 +172,7 @@ About you:
     ),
     _spec(
         "clean_10", "clean_strong_match", "CivicTech Studio", "Software Engineer (AI & Automation)",
-        "United Kingdom Remote", "gds_parity", True, 75, 95, False,
+        "United Kingdom Remote", "previous_job_parity", True, 75, 95, False,
         """The Role:
 Help UK public-sector digital teams automate document triage and casework with safe, auditable AI.
 Stack: Python, FastAPI, TypeScript, PostgreSQL, Docker, GCP.
@@ -219,7 +219,7 @@ Nice to have (strictly optional):
     ),
     _spec(
         "fp_02", "fp_regex_ko_rescue", "SynthFlow UK", "Full-Stack Automation Engineer",
-        "UK Remote", "gds_parity", True, 72, 92, False,
+        "UK Remote", "previous_job_parity", True, 72, 92, False,
         """The Role:
 Build n8n-style workflow automations, Python APIs, and TypeScript UIs for UK enterprise customers.
 Requirements:
@@ -242,7 +242,7 @@ Requirements:
     ),
     _spec(
         "fp_04", "fp_regex_ko_rescue", "MetricLoop", "Product Engineer",
-        "London, UK (Also hiring in Berlin & New York)", "gds_parity", True, 72, 92, False,
+        "London, UK (Also hiring in Berlin & New York)", "previous_job_parity", True, 72, 92, False,
         """The Role:
 Join our London hub (or remote in the UK) to build AI analytics workflows in TypeScript, React, Python, and Postgres.
 Requirements:
@@ -303,7 +303,7 @@ Bonus (not mandatory):
     ),
     _spec(
         "fp_09", "fp_regex_ko_rescue", "SignalGrid", "Applied AI & Automation Engineer",
-        "Europe Remote", "gds_parity", True, 72, 92, False,
+        "Europe Remote", "previous_job_parity", True, 72, 92, False,
         """The Role:
 Fully remote in the UK or Europe. Build agentic data pipelines, REST webhooks, and TypeScript UIs.
 Tech stack: Python, TypeScript, PostgreSQL, Docker, GCP, OpenAI/Anthropic APIs.
@@ -353,7 +353,7 @@ Requirements:
     ),
     _spec(
         "yoe_03", "hidden_yoe_seniority_ko", "Monolith Cloud", "Full-Stack Engineer",
-        "London, UK", "gds_parity", False, 0, 40, True,
+        "London, UK", "previous_job_parity", False, 0, 40, True,
         """The Role:
 Work on our TypeScript/React + Python/FastAPI workflow automation platform in London.
 About you:
@@ -363,7 +363,7 @@ About you:
     ),
     _spec(
         "yoe_04", "hidden_yoe_seniority_ko", "Strata Automations", "Product Engineer",
-        "Remote - EMEA", "gds_parity", False, 0, 40, True,
+        "Remote - EMEA", "previous_job_parity", False, 0, 40, True,
         """The Role:
 Build customer-facing AI tools in TypeScript, Python, FastAPI, and PostgreSQL.
 We are hiring at the L5/L6 Staff level — candidates must have 8+ years of commercial software engineering
@@ -403,7 +403,7 @@ reviews, and have previously scaled production platforms over at least 6 years i
     ),
     _spec(
         "yoe_08", "hidden_yoe_seniority_ko", "Cobalt DevTools", "Platform Engineer",
-        "Europe Remote", "gds_parity", False, 0, 40, True,
+        "Europe Remote", "previous_job_parity", False, 0, 40, True,
         """The Role:
 Build developer automation workflows and AI code-review tools in Python and TypeScript.
 Requirements:
@@ -413,7 +413,7 @@ Requirements:
     ),
     _spec(
         "yoe_09", "hidden_yoe_seniority_ko", "Solstice Data", "AI Solutions Engineer",
-        "London, UK", "gds_parity", False, 0, 40, True,
+        "London, UK", "previous_job_parity", False, 0, 40, True,
         """The Role:
 Build custom RAG pipelines, n8n workflows, and Python integrations for enterprise customers.
 Requirements:
@@ -457,7 +457,7 @@ Requirements:
     ),
     _spec(
         "gate_03", "hidden_gate_ko", "Aegis Defence AI", "Software Engineer (AI & Automation)",
-        "Bristol, UK", "gds_parity", False, 0, 40, True,
+        "Bristol, UK", "previous_job_parity", False, 0, 40, True,
         """The Role:
 Build Python, FastAPI, TypeScript, and LLM automation workflows for UK defence programmes in Bristol.
 1-3 years experience.
@@ -477,7 +477,7 @@ Work Eligibility & Location:
     ),
     _spec(
         "gate_05", "hidden_gate_ko", "RheinTech AI", "AI Workflow Engineer",
-        "Europe Remote", "gds_parity", False, 0, 40, True,
+        "Europe Remote", "previous_job_parity", False, 0, 40, True,
         """The Role:
 Build n8n/Python workflow automations, FastAPI APIs, and TypeScript apps. 1-3 years experience.
 Important Location Note:
@@ -505,7 +505,7 @@ Programme Terms:
     ),
     _spec(
         "gate_08", "hidden_gate_ko", "GovShield Cyber", "AI Automation Developer",
-        "London, UK", "gds_parity", False, 0, 40, True,
+        "London, UK", "previous_job_parity", False, 0, 40, True,
         """The Role:
 Develop Python/FastAPI LLM pipelines and workflow automations for national security clients. 1-3 years experience.
 Mandatory Prerequisite:
@@ -529,7 +529,7 @@ Requirements:
     ),
     _spec(
         "edge_02", "borderline_ambiguous", "Cinderblock Data", "Backend Python Engineer",
-        "London, UK", "gds_parity", True, 66, 84, False,
+        "London, UK", "previous_job_parity", True, 66, 84, False,
         """The Role:
 Build REST APIs, data ingestion workflows, and PostgreSQL services in Python and FastAPI on GCP.
 Requirements:
@@ -541,7 +541,7 @@ Requirements:
     ),
     _spec(
         "edge_03", "borderline_ambiguous", "FluxUI", "Full-Stack TypeScript Engineer",
-        "UK Remote", "gds_parity", True, 66, 84, False,
+        "UK Remote", "previous_job_parity", True, 66, 84, False,
         """The Role:
 Build modern React/TypeScript web applications, REST APIs, and AI-assisted user workflows.
 Requirements:
@@ -598,7 +598,7 @@ Requirements:
     ),
     _spec(
         "edge_08", "borderline_ambiguous", "Bramble Analytics", "BI & Tableau Analyst",
-        "UK Remote", "gds_parity", False, 35, 65, False,
+        "UK Remote", "previous_job_parity", False, 35, 65, False,
         """The Role:
 Create executive Tableau dashboards, Excel financial models, and weekly PowerPoint reports.
 Requirements:
@@ -619,7 +619,7 @@ Requirements:
     ),
     _spec(
         "edge_10", "borderline_ambiguous", "CloudScale UK", "Mid/Senior DevOps & Terraform Engineer",
-        "London, UK", "gds_parity", False, 30, 62, False,
+        "London, UK", "previous_job_parity", False, 30, 62, False,
         """The Role:
 Manage bare-metal Kubernetes clusters, multi-account AWS networking, Terraform modules, and 24/7 SRE on-call.
 Requirements:

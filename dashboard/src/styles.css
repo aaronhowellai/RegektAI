@@ -279,7 +279,7 @@ a:focus-visible {
   gap: 2px;
 }
 
-.bar-seg-gds {
+.bar-seg-parity {
   background-color: var(--accent-blue);
 }
 
@@ -318,7 +318,7 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
-.dot-gds {
+.dot-parity {
   background-color: var(--accent-blue);
 }
 

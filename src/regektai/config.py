@@ -73,14 +73,14 @@ class FilteringConfig(BaseModel):
 
 
 class VerticalsConfig(BaseModel):
-    gds_parity: bool = True
+    previous_job_parity: bool = True
     junior_ai: bool = True
     ai_startup: bool = True
 
     def enabled_names(self) -> list[str]:
         out: list[str] = []
-        if self.gds_parity:
-            out.append("gds_parity")
+        if self.previous_job_parity:
+            out.append("previous_job_parity")
         if self.junior_ai:
             out.append("junior_ai")
         if self.ai_startup:

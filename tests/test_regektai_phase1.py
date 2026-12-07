@@ -172,11 +172,11 @@ def test_apple_html_digest_and_empty_state() -> None:
         min_score=63.0,
         daily_cap=20,
         sent_today_total=1,
-        verticals=["gds_parity", "junior_ai", "ai_startup"],
+        verticals=["previous_job_parity", "junior_ai", "ai_startup"],
         matches=[
             DigestMatchItem(
                 company="Blue Light Card", title="AI and Automation Engineer",
-                location="London", url="https://example.com/blc", vertical="gds_parity",
+                location="London", url="https://example.com/blc", vertical="previous_job_parity",
                 adjusted_score=85.0, yoe_requirement_read="No hard YoE gate",
                 one_line_fit_reason="Exact n8n + RAG + pgvector match.",
                 tech_stack="Python, n8n, RAG, PostgreSQL",
@@ -213,11 +213,11 @@ def test_apple_html_digest_and_empty_state() -> None:
     )
     d_custom = render_apple_digest(
         slot_label="Morning", run_date_uk="04 Dec 2026, 05:00 UK", min_score=63.0,
-        daily_cap=20, sent_today_total=1, verticals=["gds_parity"],
+        daily_cap=20, sent_today_total=1, verticals=["previous_job_parity"],
         matches=[
             DigestMatchItem(
                 company="Acme", title="AI Engineer", location="London",
-                url="https://example.com/acme", vertical="gds_parity", adjusted_score=80.0,
+                url="https://example.com/acme", vertical="previous_job_parity", adjusted_score=80.0,
             )
         ],
         skips=[],
@@ -232,7 +232,7 @@ def test_apple_html_digest_and_empty_state() -> None:
     # Empty state
     d_empty = render_apple_digest(
         slot_label="Evening", run_date_uk="04 Dec 2026, 19:00 UK", min_score=63.0,
-        daily_cap=20, sent_today_total=0, verticals=["gds_parity"], matches=[], skips=[],
+        daily_cap=20, sent_today_total=0, verticals=["previous_job_parity"], matches=[], skips=[],
     )
     assert "No new roles matched" in d_empty.subject
     assert "No new roles matched your criteria" in d_empty.html_body
@@ -274,7 +274,7 @@ def test_ats_parsers_and_uk_location_filter() -> None:
     assert len(gh_jobs) == 1
     assert gh_jobs[0].location == "Bristol, UK"
 
-    b_lev = BoardTarget(company="Gamma", ats="lever", slug="gamma", vertical="gds_parity")
+    b_lev = BoardTarget(company="Gamma", ats="lever", slug="gamma", vertical="previous_job_parity")
     lev_jobs = parse_lever_payload(
         b_lev,
         [{"text": "Automation Engineer", "categories": {"location": "London"}, "hostedUrl": "https://l/1", "description": "<p>n8n</p>"}],
@@ -412,7 +412,7 @@ def test_ats_parsers_and_uk_location_filter() -> None:
     assert hn_jobs[0].company == "Acme AI"
     assert "EMEA Remote" in hn_jobs[0].location
 
-    b_rm = BoardTarget(company="Remotive", ats="remotive", slug="software-dev", vertical="gds_parity")
+    b_rm = BoardTarget(company="Remotive", ats="remotive", slug="software-dev", vertical="previous_job_parity")
     rm_jobs = parse_remotive_payload(
         b_rm,
         {"jobs": [{"title": "Full-Stack AI Engineer", "company_name": "Nova", "url": "https://rm/1", "candidate_required_location": "Europe", "description": "<p>React</p>"}]},
@@ -456,7 +456,7 @@ def test_rubric_scorer_and_run_logger(tmp_path) -> None:
         title="AI & Automation Engineer",
         location="London / Remote",
         url="https://example.com/1",
-        vertical="gds_parity",
+        vertical="previous_job_parity",
         ats_source="ashby",
         jd_text="Build Python, TypeScript, React, n8n workflows, RAG with PostgreSQL and FastAPI REST APIs.",
     )

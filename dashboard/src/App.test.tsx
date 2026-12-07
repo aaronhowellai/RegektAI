@@ -25,8 +25,8 @@ const MOCK_METRICS: DashboardMetrics = {
   avg_returned_score: 76.2,
   verticals: [
     {
-      key: "gds_parity",
-      label: "GDS-Parity",
+      key: "previous_job_parity",
+      label: "Previous-Job-Parity",
       description: "AI automation, workflow platforms, and developer tools",
       boards_count: 73,
       returned_count: 9,
