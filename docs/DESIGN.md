@@ -29,7 +29,7 @@ Chrome, navigation, and primary actions remain strictly **monochrome**. Color is
 
 ## Surfaces & Layout
 
-- **Single-page vertical scroll:** `max-width: 1180px`, centered, generous editorial spacing (`64px–80px` between major bands).
+- **Single-page vertical scroll:** `max-width: 1440px` (matching `openai.com`'s container width), centered, generous editorial spacing (`64px–80px` between major bands).
 - **Card geometry:** `8px` border-radius on panels, `9999px` full pills for nav anchors, tab switches, and currency selector.
 - **No outlines, no drop shadows, no gradients:** Separation comes from `#F5F5F5` surface contrast and whitespace.
 - **Progressive disclosure:** Default view shows only high-signal P0 metrics. Secondary details (company-level breakdown, rubric weights, KO rules, Pareto model evals) live behind pill tabs or expandable `<details>`/button disclosures.
