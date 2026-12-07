@@ -79,7 +79,6 @@ export function App() {
         </nav>
 
         <div className="topbar-controls">
-          {metrics && <span className="meta-stamp mono">{metrics.generated_at}</span>}
           <label htmlFor="currency-select" className="sr-only" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>
             Currency
           </label>

@@ -163,11 +163,6 @@ a:focus-visible {
   gap: 12px;
 }
 
-.meta-stamp {
-  font-size: 0.8rem;
-  color: var(--ink-muted);
-}
-
 .currency-select {
   appearance: none;
   background-color: var(--bg-surface);
@@ -580,8 +575,5 @@ a:focus-visible {
 @media (max-width: 560px) {
   .kpi-grid {
     grid-template-columns: 1fr;
-  }
-  .meta-stamp {
-    display: none;
   }
 }
