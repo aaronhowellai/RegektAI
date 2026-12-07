@@ -13,8 +13,8 @@ Apply these rules before writing or modifying any component in `dashboard/`.
 - Prefer single-page vertical scroll with generous inter-band whitespace (`64px–80px`) and progressive disclosure (pill tabs, expandable rows) over dense multi-panel grids.
 
 ## 2. Typography & Numbers
-- Headings: `Inter` weight `500`, negative letter-spacing (`-0.025em` to `-0.03em`), never `font-weight: 700+`.
-- Numeric metrics, costs, scores, and counts: `JetBrains Mono` with `font-variant-numeric: tabular-nums`.
+- Single sans-serif family (`Inter`): headings weight `500`, negative letter-spacing (`-0.025em` to `-0.03em`), never `font-weight: 700+`.
+- Numeric metrics, costs, scores, and counts: `Inter` with `font-variant-numeric: tabular-nums` (avoid monospace fonts outside literal code blocks).
 - Contrast: WCAG AA minimum (`>= 4.5:1` body text, `>= 3:1` large text); darken Amber (`#95611F`) and Green (`#2C6732`) for small text on light backgrounds.
 
 ## 3. Interaction & Accessibility

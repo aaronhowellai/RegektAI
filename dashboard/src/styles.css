@@ -16,7 +16,6 @@
   --radius-card: 8px;
   --radius-pill: 9999px;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -108,7 +107,7 @@ a:focus-visible {
 }
 
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
