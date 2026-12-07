@@ -140,7 +140,7 @@ export function App() {
                   {formatCostPer100(metrics.lead_cost_per_100_usd, currency, metrics.fx_usd_to_gbp)}
                 </div>
                 <div className="kpi-sub">
-                  Lead {metrics.lead_model_label} · Backup{" "}
+                  {metrics.lead_model_label} · {metrics.backup_model_label}{" "}
                   <span className="mono">
                     {formatCostPer100(metrics.backup_cost_per_100_usd, currency, metrics.fx_usd_to_gbp)}
                   </span>
@@ -174,7 +174,7 @@ export function App() {
                   {metrics.total_returned_jds} / {metrics.total_screened_jds}
                 </div>
                 <div className="kpi-sub">
-                  <span className="mono">{metrics.pass_rate_pct.toFixed(1)}%</span> pass rate · {metrics.data_source}
+                  <span className="mono">{metrics.pass_rate_pct.toFixed(1)}%</span> pass rate
                 </div>
               </article>
             </div>
