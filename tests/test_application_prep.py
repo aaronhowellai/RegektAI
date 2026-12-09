@@ -204,9 +204,6 @@ def test_tier3_offline_triage_and_doc_and_digest_rendering() -> None:
             )
         ],
         skips=[],
-        prep_doc_url="https://docs.google.com/document/d/fake123/edit",
-        prep_doc_summary="1 drafted, 1 skipped",
     )
-    assert "https://docs.google.com/document/d/fake123/edit" in digest.html_body
-    assert "Open today's Application Prep Doc" in digest.html_body
-    assert "https://docs.google.com/document/d/fake123/edit" in digest.text_body
+    assert "Open today's Application Prep Doc" not in digest.html_body
+    assert "Application Prep Doc" not in digest.text_body

@@ -380,8 +380,6 @@ def cmd_run(args: argparse.Namespace) -> int:
         skips=skips,
         critical_alerts=critical_alerts,
         routine_triaged_count=routine_count,
-        prep_doc_url=prep_doc_url,
-        prep_doc_summary=prep_doc_summary,
     )
 
     out_file = write_preview_html(digest, args.preview_out)

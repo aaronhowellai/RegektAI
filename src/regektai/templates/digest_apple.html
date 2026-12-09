@@ -78,11 +78,6 @@
               <p style="margin:0 0 {{ tokens.paragraph_margin_bottom }} 0; padding:0;">
                 Use the link(s) below to view the role(s) in detail and apply directly.
               </p>
-              {% if prep_doc_url %}
-              <p style="margin:0 0 {{ tokens.paragraph_margin_bottom }} 0; padding:0;">
-                <a class="role-link" style="text-decoration:{{ tokens.link_decoration }}; color:{{ tokens.link_colour }};" href="{{ prep_doc_url }}" target="_blank" rel="noopener noreferrer">Open today's Application Prep Doc</a>{% if prep_doc_summary %} <span class="role-stack" style="font-size:{{ tokens.subline_font_size }}; color:{{ tokens.text_muted }};">({{ prep_doc_summary }})</span>{% endif %}
-              </p>
-              {% endif %}
 
               {% for item in matches %}
               <div style="margin:0 0 {{ tokens.item_margin_bottom }} 0;">
