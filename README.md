@@ -1,20 +1,46 @@
 # RegektAI
 
-**Status: Live in Production on Google Cloud (`europe-west2`)** — running autonomously every **Mon / Wed / Fri at 05:00 UK** (~1m 53s per cloud run, ~£0.25/month steady-state).
+**Status: Live in Production on Google Cloud (`europe-west2`)**, running autonomously **Mon-Fri at 07:30 UK** (~13s live crawl across 190 sources, ~£0.016 per 100 jobs screened).
 
-Autonomous UK job-search intelligence pipeline: **62 official ATS JSON APIs** (`Ashby`, `Greenhouse`, `Lever`), deterministic weighted rubric scoring (`0–100`), a Pareto-benchmarked **OpenAI Responses API (`gpt-6-luna`, medium reasoning)** two-stage verifier + native multi-turn tool-calling agent, **fail-safe Gmail auto-triage**, **Cloud Firestore** deduplication, and **Apple-inspired responsive HTML digests** (Light & Dark Mode) deployed as a Dockerised **Cloud Run Job** + **Cloud Scheduler**.
+Autonomous UK and EMEA-Remote job-search intelligence platform: **190 verified sources across 11 ATS and feed connectors** (`Ashby`, `Greenhouse`, `Lever`, `Workable`, `Pinpoint`, `SmartRecruiters`, `Teamtailor`, `Recruitee`, `Personio`, `HN Who is Hiring`, `Remotive`), deterministic weighted rubric scoring (`0-100`, gate `>= 70.0`), a Pareto-benchmarked **OpenAI Responses API (`gpt-6-luna:low`)** lead verifier with automatic **OpenRouter (`meta/muse-ember:low`) circuit-breaker failover**, **fail-safe Gmail auto-triage**, **Cloud Firestore** deduplication, **responsive HTML email digests** (Light & Dark Mode), and a **read-only React + TypeScript telemetry dashboard** backed by FastAPI.
 
-## Live Production Output (Mobile Gmail Dark Mode)
+## Telemetry Dashboard
 
-Real digest delivered directly to inbox from the first production Cloud Run execution (`regektai-job` in `europe-west2`) after screening 62 live UK ATS boards down to high-signal, CV-verified matches (97% noise reduction):
+A read-only React + TypeScript telemetry dashboard (`dashboard/`) served over a FastAPI backend (`src/regektai/dashboard_api.py`) that surfaces live pipeline economics, source coverage across 190 boards, deterministic rubric weights, knock-out rules, and 6-model Pareto evaluation results with zero hardcoded UI metrics.
+
+### Overview & Source Coverage
+Live KPI cards (cost per 100 jobs with live ECB `USD -> GBP` FX conversion and currency switcher, sources monitored, average score, and screening pass rate), breakdown across the three target verticals (`Previous-Job-Parity`, `Early-Career UK`, `AI-Native Startups`), and distribution across all 11 ATS and feed connectors with an expandable `View companies` drawer.
+
+![RegektAI Telemetry Dashboard Overview and Sources](docs/screenshots/dashboard_overview_sources.png)
+
+### Scoring Pipeline & Deterministic Rubric Weights
+Three-stage pipeline summary (`Stage 1a: Crawl & Location Gate`, `Stage 1b: Deterministic Rubric`, `Stage 2: LLM Audit & Failover`) paired with interactive `Rubric Weights`, `KO Rules`, and `Model Evals` tabs dynamically hydrated from `scorer.py` and benchmark artifacts.
+
+![RegektAI Telemetry Dashboard Evaluation Pipeline and Rubric Weights](docs/screenshots/dashboard_evaluation_rubric.png)
+
+### KO Rules & False-Positive Rescues
+Side-by-side breakdown of Stage 2 LLM false-positive rescues (OR-list languages, optional/desirable gates, CS fundamentals, sponsored clearance, non-candidate tenure) versus hard knock-out gates with exact regex penalties and `<= 40` LLM caps.
+
+![RegektAI Telemetry Dashboard KO Rules and False-Positive Rescues](docs/screenshots/dashboard_ko_rules.png)
+
+### Dashboard Tech Stack & Features
+- **Frontend:** React 19, Vite, TypeScript (strict), pure `Inter` typography with `tabular-nums`, monochrome hairline console design system (`docs/DESIGN.md`), Vitest + React Testing Library, and Playwright visual verification.
+- **Backend API:** FastAPI (`GET /api/metrics`, `GET /api/health`) reading thresholds, rubric weights, KO penalties, board counts, and model benchmark summaries dynamically from Python config/code/JSON artifacts (zero hardcoded frontend numbers).
+- **Live FX & Cost Transparency:** Real-time `USD -> GBP` conversion via `frankfurter.app` (cached 6h with `REGEKTAI_FX_USD_GBP` override) and instant GBP/USD currency switcher in the top bar.
+- **Progressive Disclosure:** Clean single-page scroll (`Overview`, `Sources`, `Evaluation`) with expandable company chips (`View companies` / `Hide companies`) and tabbed scoring/benchmark views to keep dense telemetry scannable.
+
+## Live Production Email Digest (Mobile Gmail Dark Mode)
+
+Real digest delivered directly to inbox from `regektai-job` in `europe-west2` after screening live UK ATS boards down to high-signal, CV-verified matches:
 
 | Top of Digest (Subject, Intro & Lead Roles) | Matched Roles & Responsive Dark Footer |
 |---|---|
 | <img src="docs/screenshots/email_digest_mobile_top.jpg" alt="RegektAI live production email digest top in mobile Gmail Dark Mode" width="320" /> | <img src="docs/screenshots/email_digest_mobile_bottom.jpg" alt="RegektAI live production email digest bottom in mobile Gmail Dark Mode" width="320" /> |
 
-## Architecture (ADR-000)
+## Architecture & Model Benchmarking
 
-Full architectural decisions, model Pareto benchmarking ([verifier_benchmark_pareto.ipynb](notebooks/verifier_benchmark_pareto.ipynb)), fail-safe triage invariants, and PII hygiene rules live in [ADR-000](docs/adr/000-autonomous-job-hunter-architecture.md).
+- **Core Architecture:** [ADR-000](docs/adr/000-autonomous-job-hunter-architecture.md) covers the multi-stage pipeline, fail-safe Gmail triage invariants, Firestore deduplication, and PII hygiene rules.
+- **Backup LLM Failover & Pareto Frontier:** [ADR-001](docs/adr/001-backup-llm-fallback-and-pareto-eval.md) and [pareto_frontier_backup_models.ipynb](notebooks/pareto_frontier_backup_models.ipynb) document the 6-model stratified 50-job benchmark (70 calls/model with 3x repeat runs on 10 borderline jobs) comparing `gpt-6-luna`, `meta/muse-ember`, and `reflection/beam-1.0` at `low` and `medium` reasoning effort. Only `gpt-6-luna:low` (`0.966` composite, `$0.0202`/100 jobs, 0% KO leak, 0% flip rate) and `muse-ember:low` (`0.972` composite, `$0.0343`/100 jobs) sit on the Pareto frontier.
 
 ### Logical Architecture vs. Production GCP Deployment
 | Local Job Intelligence & ATS Pipeline | Dockerised Job Intelligence Pipeline on GCP |
@@ -29,22 +55,33 @@ source .venv/bin/activate
 pip install -e ".[dev,openai,gmail,gcp]"
 
 # Copy example configs (local configs & .env are strictly gitignored for PII safety)
-cp .env.example .env
 cp config/regektai.example.yaml config/local.yaml
 cp config/candidate_profile.example.yaml config/candidate_profile.yaml
 
-# Run automated test suite (13 tests)
-pytest -v
+# Run backend test suite
+pytest -q
 
-# Preview an Apple-style HTML digest locally (offline, zero API spend)
+# Preview an HTML digest locally (offline, zero API spend)
 regekt run --dry-run --offline --force
 open output/digest_preview.html
 
-# Run a live 62-board UK ATS crawl dry-run with Stage 2b agent audit (no email sent)
+# Run a live 190-source UK/EMEA-Remote crawl dry-run (no email sent)
 regekt run --live-crawl --dry-run --force
+```
 
-# Test the "No new matches" empty digest state
-regekt run --dry-run --offline --empty --force --preview-out output/digest_empty.html
+### Run the Telemetry Dashboard Locally
+
+```bash
+# Terminal 1: FastAPI telemetry backend (http://127.0.0.1:8000)
+PYTHONPATH=src .venv/bin/uvicorn regektai.dashboard_api:app --reload --host 127.0.0.1 --port 8000
+
+# Terminal 2: React + Vite frontend (http://localhost:5173)
+cd dashboard
+npm install
+npm run dev
+
+# Verify frontend types, tests, and production build
+npm run typecheck && npm test && npm run build
 ```
 
 ## Controls (CLI)
@@ -54,7 +91,7 @@ regekt run --dry-run --offline --empty --force --preview-out output/digest_empty
 regekt config show
 
 # Update min score threshold, daily cap (1 < x < 40), active days, or resting period
-regekt config set --min-score 63 --daily-cap 20 --days Mon,Wed,Fri --rest-until none
+regekt config set --min-score 70 --daily-cap 12 --days Mon,Tue,Wed,Thu,Fri --rest-until none
 
 # Run read-only Stage 0 fail-safe Gmail triage dry-run
 regekt triage --dry-run --max-results 20
