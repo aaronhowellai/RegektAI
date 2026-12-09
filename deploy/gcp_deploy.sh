@@ -50,6 +50,13 @@ echo "=== 4. Building container image via Cloud Build ==="
 gcloud builds submit --tag "${IMAGE}" --project="${PROJECT_ID}" .
 
 echo "=== 5. Deploying Cloud Run Job (${JOB_NAME}) ==="
+ENABLE_APPLICATION_PREP="${ENABLE_APPLICATION_PREP:-false}"
+ENV_VARS="REGEKTAI_STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},REGEKTAI_RECIPIENT_NAME=${RECIPIENT_NAME},REGEKTAI_RECIPIENT_EMAIL=${RECIPIENT_EMAIL},REGEKTAI_ENABLE_APPLICATION_PREP=${ENABLE_APPLICATION_PREP}"
+SECRETS="OPENAI_API_KEY=regektai-openai-api-key:latest,OPENROUTER_API_KEY=regektai-openrouter-api-key:latest,GMAIL_TOKEN_JSON=regektai-gmail-token:latest,REGEKTAI_CV_TEXT=regektai-cv-text:latest"
+if [ "${ENABLE_APPLICATION_PREP}" = "true" ]; then
+  SECRETS="${SECRETS},DRIVE_TOKEN_JSON=regektai-drive-token:latest,REGEKTAI_PREP_CONTEXT=regektai-prep-context:latest"
+fi
+
 gcloud run jobs deploy "${JOB_NAME}" \
   --image="${IMAGE}" \
   --region="${REGION}" \
@@ -59,8 +66,8 @@ gcloud run jobs deploy "${JOB_NAME}" \
   --cpu=1 \
   --task-timeout=15m \
   --max-retries=1 \
-  --set-env-vars="REGEKTAI_STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},REGEKTAI_RECIPIENT_NAME=${RECIPIENT_NAME},REGEKTAI_RECIPIENT_EMAIL=${RECIPIENT_EMAIL}" \
-  --set-secrets="OPENAI_API_KEY=regektai-openai-api-key:latest,OPENROUTER_API_KEY=regektai-openrouter-api-key:latest,GMAIL_TOKEN_JSON=regektai-gmail-token:latest,REGEKTAI_CV_TEXT=regektai-cv-text:latest"
+  --set-env-vars="${ENV_VARS}" \
+  --set-secrets="${SECRETS}"
 
 echo "=== 6. Scheduling weekday UK morning trigger (07:30 Mon-Fri Europe/London) ==="
 RUN_URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/${JOB_NAME}:run"

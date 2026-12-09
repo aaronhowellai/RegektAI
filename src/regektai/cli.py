@@ -12,8 +12,11 @@ from pathlib import Path
 from regektai.agent_verifier import audit_job_with_agent
 from regektai.config import RegektConfig, load_config, save_config
 from regektai.crawler import crawl_boards, load_board_registry
+from regektai.doc_writer import create_consolidated_google_doc, write_prep_preview
+from regektai.form_extractor import extract_application_form
 from regektai.gmail_client import GmailClient, GmailClientError
 from regektai.mailer import DigestMatchItem, DigestSkipItem, render_apple_digest, write_preview_html
+from regektai.prep_generator import JobPrepResult, generate_job_prep, load_prep_context
 from regektai.profile import load_candidate_profile
 from regektai.runlog import RunLogEntry, RunLogger
 from regektai.scorer import score_raw_job
@@ -312,6 +315,59 @@ def cmd_run(args: argparse.Namespace) -> int:
         print("[NO EMAIL] 0 matches and send_if_empty=false.")
         return 0
 
+    # Stage 3 (fail-safe): extract application forms & draft consolidated prep doc
+    prep_doc_url: str | None = None
+    prep_doc_summary = ""
+    run_prep = (cfg.application_prep.enabled or args.with_prep) and bool(matches)
+    if run_prep:
+        try:
+            prep_context = load_prep_context(cfg.application_prep.prep_context_path)
+            doc_title = f"{cfg.application_prep.doc_title_prefix}-{day_uk}"
+
+            def _prep_one(m: DigestMatchItem) -> JobPrepResult:
+                extracted = extract_application_form(m.url, timeout=cfg.application_prep.timeout_seconds)
+                return generate_job_prep(
+                    company=m.company,
+                    title=m.title,
+                    location=m.location,
+                    extracted=extracted,
+                    llm_cfg=cfg.llm_verifier,
+                    profile=profile,
+                    prep_context=prep_context,
+                    breaker=breaker,
+                )
+
+            prep_results: list[JobPrepResult] = []
+            prep_workers = min(6, max(1, len(matches)))
+            with ThreadPoolExecutor(max_workers=prep_workers) as pool:
+                order = {pool.submit(_prep_one, m): idx for idx, m in enumerate(matches)}
+                indexed_results: list[tuple[int, JobPrepResult]] = []
+                for fut in as_completed(order):
+                    indexed_results.append((order[fut], fut.result()))
+                indexed_results.sort(key=lambda pair: pair[0])
+                prep_results = [r for _, r in indexed_results]
+
+            actionable_count = sum(1 for r in prep_results if r.action != "SKIP_NO_SCREENING_QS")
+            skipped_prep_count = len(prep_results) - actionable_count
+            prep_doc_summary = f"{actionable_count} drafted, {skipped_prep_count} skipped"
+            preview_md = write_prep_preview(doc_title, prep_results, args.prep_preview_out)
+            print(f"Stage 3 Prep: {prep_doc_summary} | Preview: {preview_md.resolve()}")
+
+            should_create_doc = (
+                cfg.application_prep.create_google_doc
+                and actionable_count > 0
+                and (not args.dry_run or args.create_prep_doc)
+            )
+            if should_create_doc:
+                _, prep_doc_url = create_consolidated_google_doc(
+                    doc_title=doc_title,
+                    results=prep_results,
+                    token_path=cfg.application_prep.drive_token_path,
+                )
+                print(f"Stage 3 Google Doc created: {prep_doc_url}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[STAGE 3 PREP SKIPPED - FAIL-SAFE] {exc}")
+
     digest = render_apple_digest(
         recipient_name=cfg.recipient_name,
         slot_label="Morning" if args.slot == "morning" else "Evening",
@@ -324,6 +380,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         skips=skips,
         critical_alerts=critical_alerts,
         routine_triaged_count=routine_count,
+        prep_doc_url=prep_doc_url,
+        prep_doc_summary=prep_doc_summary,
     )
 
     out_file = write_preview_html(digest, args.preview_out)
@@ -385,6 +443,52 @@ def cmd_triage(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_prep(args: argparse.Namespace) -> int:
+    """Run Stage 3 form extraction + prep drafting on one or more explicit job URLs."""
+    cfg, _ = _resolve_config(args.config)
+    profile = load_candidate_profile(args.profile)
+    if args.offline:
+        cfg.llm_verifier.provider = "offline"
+    prep_context = load_prep_context(cfg.application_prep.prep_context_path)
+    breaker = FallbackCircuitBreaker(threshold=cfg.llm_verifier.backup_circuit_breaker_threshold)
+
+    results: list[JobPrepResult] = []
+    for idx, url in enumerate(args.url):
+        company = args.company[idx] if args.company and idx < len(args.company) else f"Role {idx + 1}"
+        title = args.title[idx] if args.title and idx < len(args.title) else "Software Engineer"
+        extracted = extract_application_form(url, timeout=cfg.application_prep.timeout_seconds)
+        res = generate_job_prep(
+            company=company,
+            title=title,
+            location="UK",
+            extracted=extracted,
+            llm_cfg=cfg.llm_verifier,
+            profile=profile,
+            prep_context=prep_context,
+            breaker=breaker,
+        )
+        results.append(res)
+        print(
+            f"  [{res.action:20s}] {company} - {title} | "
+            f"platform={extracted.platform} tier={extracted.tier} "
+            f"screening_qs={len(extracted.screening_fields)} ({res.reason})"
+        )
+
+    day_uk = cfg.now_local().date().isoformat()
+    doc_title = args.doc_title or f"{cfg.application_prep.doc_title_prefix}-{day_uk}"
+    preview = write_prep_preview(doc_title, results, args.preview_out)
+    print(f"Prep Markdown preview written to: {preview.resolve()}")
+
+    if args.create_doc and any(r.action != "SKIP_NO_SCREENING_QS" for r in results):
+        doc_id, web_url = create_consolidated_google_doc(
+            doc_title=doc_title,
+            results=results,
+            token_path=cfg.application_prep.drive_token_path,
+        )
+        print(f"Created Google Doc ({doc_id}): {web_url}")
+    return 0
+
+
 def cmd_config(args: argparse.Namespace) -> int:
     cfg, path = _resolve_config(args.config)
     if args.action == "show":
@@ -433,8 +537,22 @@ def main() -> int:
     p_run.add_argument("--force", action="store_true", help="Bypass schedule/resting-period guard")
     p_run.add_argument("--send-test", action="store_true", help="Send rendered digest via Gmail API without mutating seen_jobs")
     p_run.add_argument("--send-live", action="store_true", help="Send rendered digest via Gmail API and persist seen_jobs to StateStore")
+    p_run.add_argument("--with-prep", action="store_true", help="Enable Stage 3 application form extraction and prep doc generation")
+    p_run.add_argument("--create-prep-doc", action="store_true", help="Create consolidated Google Doc even in --dry-run mode")
+    p_run.add_argument("--prep-preview-out", default="output/prep_preview.md")
     p_run.add_argument("--preview-out", default="output/digest_preview.html")
     p_run.set_defaults(func=cmd_run)
+
+    p_prep = sub.add_parser("prep", help="Run Stage 3 form extraction & prep drafting on explicit job URL(s)")
+    p_prep.add_argument("--url", action="append", required=True, help="Job URL to extract (may be repeated)")
+    p_prep.add_argument("--company", action="append", default=None, help="Optional company label matching --url order")
+    p_prep.add_argument("--title", action="append", default=None, help="Optional role title matching --url order")
+    p_prep.add_argument("--profile", default=None, help="Path to candidate profile YAML")
+    p_prep.add_argument("--offline", action="store_true", help="Run deterministic offline triage without LLM calls")
+    p_prep.add_argument("--create-doc", action="store_true", help="Create consolidated Google Doc in Drive")
+    p_prep.add_argument("--doc-title", default=None, help="Custom Google Doc title")
+    p_prep.add_argument("--preview-out", default="output/prep_preview.md")
+    p_prep.set_defaults(func=cmd_prep)
 
     p_triage = sub.add_parser("triage", help="Run Stage 0 fail-safe Gmail triage")
     p_triage.add_argument("--dry-run", action="store_true", default=True, help="Report planned triage actions without modifying Gmail")

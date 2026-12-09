@@ -80,6 +80,8 @@ def render_apple_digest(
     skips: list[DigestSkipItem],
     critical_alerts: list[dict[str, Any]] | None = None,
     routine_triaged_count: int = 0,
+    prep_doc_url: str | None = None,
+    prep_doc_summary: str = "",
     tokens: EmailDesignTokens | None = None,
 ) -> RenderedDigest:
     """Render Apple-inspired HTML email (design-tokenised) and plain-text fallback."""
@@ -108,6 +110,8 @@ def render_apple_digest(
         skips=skips,
         critical_alerts=critical_alerts,
         routine_triaged_count=routine_triaged_count,
+        prep_doc_url=prep_doc_url,
+        prep_doc_summary=prep_doc_summary,
     )
 
     lines = [f"Hi {recipient_name},", ""]
@@ -115,6 +119,9 @@ def render_apple_digest(
         role_word = "role" if len(matches) == 1 else "roles"
         lines.append(f"The following {role_word} match the criteria you selected.")
         lines.append("Use the link(s) below to view the role(s) in detail and apply directly.")
+        if prep_doc_url:
+            summary_suffix = f" ({prep_doc_summary})" if prep_doc_summary else ""
+            lines.append(f"Application Prep Doc{summary_suffix}: {prep_doc_url}")
         lines.append("")
         for m in matches:
             lines.append(f"{m.title} – {m.company}, {m.location}")

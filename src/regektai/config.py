@@ -118,6 +118,15 @@ class StorageConfig(BaseModel):
     firestore_collection_prefix: str = "regektai"
 
 
+class ApplicationPrepConfig(BaseModel):
+    enabled: bool = False
+    prep_context_path: str = "data/private/prep_context.md"
+    drive_token_path: str = "tokens/drive_token.json"
+    doc_title_prefix: str = "regektai-prep"
+    timeout_seconds: int = Field(default=12, ge=3, le=60)
+    create_google_doc: bool = True
+
+
 class RegektConfig(BaseModel):
     recipient_name: str = "there"
     recipient_email: str = "you@example.com"
@@ -128,6 +137,7 @@ class RegektConfig(BaseModel):
     llm_verifier: LLMVerifierConfig = Field(default_factory=LLMVerifierConfig)
     gmail_triage: GmailTriageConfig = Field(default_factory=GmailTriageConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
+    application_prep: ApplicationPrepConfig = Field(default_factory=ApplicationPrepConfig)
 
     @field_validator("timezone")
     @classmethod
@@ -165,6 +175,8 @@ def load_config(path: str | Path) -> RegektConfig:
         raw["recipient_email"] = env_email
     if env_backend := os.getenv("REGEKTAI_STORAGE_BACKEND"):
         raw.setdefault("storage", {})["backend"] = env_backend
+    if env_prep := os.getenv("REGEKTAI_ENABLE_APPLICATION_PREP"):
+        raw.setdefault("application_prep", {})["enabled"] = env_prep.strip().lower() in ("1", "true", "yes")
     return RegektConfig.model_validate(raw)
 
 
