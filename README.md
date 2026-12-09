@@ -52,7 +52,7 @@ Real digest delivered directly to inbox from `regektai-job` in `europe-west2` af
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev,openai,gmail,gcp]"
+pip install -e ".[dev,openai,gmail,gcp,dashboard]"
 
 # Copy example configs (local configs & .env are strictly gitignored for PII safety)
 cp config/regektai.example.yaml config/local.yaml
