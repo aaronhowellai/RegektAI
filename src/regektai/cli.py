@@ -312,6 +312,18 @@ def cmd_run(args: argparse.Namespace) -> int:
         RunLogger(args.log_path).append_many(log_entries)
 
     if not matches and not cfg.filtering.send_if_empty:
+        if args.send_live and not args.dry_run:
+            for entry in log_entries:
+                store.record_seen_job(
+                    fingerprint=entry.fingerprint,
+                    url=entry.url,
+                    company=entry.company,
+                    title=entry.title,
+                    adjusted_score=entry.adjusted_score,
+                    verdict=entry.verdict,
+                    sent_in_email=False,
+                    sent_day_uk=day_uk,
+                )
         print("[NO EMAIL] 0 matches and send_if_empty=false.")
         return 0
 

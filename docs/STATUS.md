@@ -1,7 +1,7 @@
 # Project Status
 
 ## Live Production (GCP `europe-west2`)
-- **Cloud Run Job (`regektai-job`):** 190 verified zero-404 UK/EMEA-Remote sources across 11 connectors (`ashby`, `greenhouse`, `lever`, `workable`, `pinpoint`, `smartrecruiters`, `teamtailor`, `recruitee`, `personio`, `hn_hiring`, `remotive`).
+- **Cloud Run Job (`regektai-job`):** 268 verified zero-404 UK/EMEA-Remote sources across 11 connectors (`ashby`, `greenhouse`, `lever`, `workable`, `pinpoint`, `smartrecruiters`, `teamtailor`, `recruitee`, `personio`, `hn_hiring`, `remotive`). Stage 3 zero-Chrome GraphQL/REST/HTTP application form extraction & consolidated Google Doc prep enabled (`REGEKTAI_ENABLE_APPLICATION_PREP=true`).
 - **Verifier:** Primary `openai/gpt-6-luna:low` (`$0.020/100 JDs`) with `FallbackCircuitBreaker(threshold=2)` to OpenRouter `meta/muse-ember:low` (`$0.034/100 JDs`, Secret Manager `regektai-openrouter-api-key`). See `docs/adr/001-backup-llm-fallback-and-pareto-eval.md`.
 - **Alert Cadence:** `30 7 * * 1-5` (`Europe/London`), `min_score_threshold: 70.0`, `daily_cap: 12`, `send_if_empty: false`, `max_llm_candidates_per_run: 50`.
 

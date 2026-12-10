@@ -1,4 +1,4 @@
-# Curated 3-Vertical UK ATS Board & Curated Feed Registry (190 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
+# Curated 3-Vertical UK ATS Board & Curated Feed Registry (268 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
 # Supported connectors: ashby, greenhouse, lever, workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, hn_hiring, remotive
 # Verticals: previous_job_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
 
@@ -308,12 +308,6 @@ boards:
     ats: greenhouse
     slug: "cockroachlabs"
     vertical: previous_job_parity
-
-  - company: "Cribl"
-    ats: greenhouse
-    slug: "cribl"
-    vertical: previous_job_parity
-
   - company: "Customer.io"
     ats: greenhouse
     slug: "customerio"
@@ -955,3 +949,399 @@ boards:
     ats: hn_hiring
     slug: "whoishiring"
     vertical: ai_startup
+
+  # --- Verified Expansion Batch (Cycles 1 & 2: UK / London / Bristol / Cambridge / EMEA-Remote) ---
+  - company: "1Password"
+    ats: ashby
+    slug: "1password"
+    vertical: previous_job_parity
+
+  - company: "Accurx"
+    ats: ashby
+    slug: "accurx"
+    vertical: junior_ai
+
+  - company: "Airwallex"
+    ats: ashby
+    slug: "airwallex"
+    vertical: junior_ai
+
+  - company: "Amplitude"
+    ats: ashby
+    slug: "amplitude"
+    vertical: junior_ai
+
+  - company: "Astronomer"
+    ats: ashby
+    slug: "astronomer"
+    vertical: previous_job_parity
+
+  - company: "Back Market"
+    ats: ashby
+    slug: "backmarket"
+    vertical: junior_ai
+
+  - company: "Benchling"
+    ats: ashby
+    slug: "benchling"
+    vertical: junior_ai
+
+  - company: "Carwow"
+    ats: ashby
+    slug: "carwow"
+    vertical: junior_ai
+
+  - company: "Causaly"
+    ats: ashby
+    slug: "causaly"
+    vertical: ai_startup
+
+  - company: "ClearBank"
+    ats: ashby
+    slug: "clearbank"
+    vertical: junior_ai
+
+  - company: "Codat"
+    ats: ashby
+    slug: "codat"
+    vertical: previous_job_parity
+
+  - company: "CodeRabbit"
+    ats: ashby
+    slug: "coderabbit"
+    vertical: ai_startup
+
+  - company: "Depot"
+    ats: ashby
+    slug: "depot"
+    vertical: previous_job_parity
+
+  - company: "Docker"
+    ats: ashby
+    slug: "docker"
+    vertical: junior_ai
+
+  - company: "Doctolib"
+    ats: ashby
+    slug: "doctolib"
+    vertical: junior_ai
+
+  - company: "Forto"
+    ats: ashby
+    slug: "forto"
+    vertical: junior_ai
+
+  - company: "FullStory"
+    ats: ashby
+    slug: "fullstory"
+    vertical: junior_ai
+
+  - company: "GetYourGuide"
+    ats: ashby
+    slug: "getyourguide"
+    vertical: junior_ai
+
+  - company: "Humanoid"
+    ats: ashby
+    slug: "humanoid"
+    vertical: ai_startup
+
+  - company: "Hyperexponential"
+    ats: ashby
+    slug: "hyperexponential"
+    vertical: ai_startup
+
+  - company: "Jigsaw"
+    ats: ashby
+    slug: "jigsaw"
+    vertical: ai_startup
+
+  - company: "Ledger"
+    ats: ashby
+    slug: "ledger"
+    vertical: junior_ai
+
+  - company: "LiteLLM"
+    ats: ashby
+    slug: "litellm"
+    vertical: ai_startup
+
+  - company: "Lottie"
+    ats: ashby
+    slug: "lottie"
+    vertical: ai_startup
+
+  - company: "Mollie"
+    ats: ashby
+    slug: "mollie"
+    vertical: junior_ai
+
+  - company: "Moneybox"
+    ats: ashby
+    slug: "moneybox"
+    vertical: junior_ai
+
+  - company: "Motorway"
+    ats: ashby
+    slug: "motorway"
+    vertical: junior_ai
+
+  - company: "OakNorth"
+    ats: ashby
+    slug: "oaknorth"
+    vertical: junior_ai
+
+  - company: "Oxa"
+    ats: ashby
+    slug: "oxa"
+    vertical: ai_startup
+
+  - company: "Oyster"
+    ats: ashby
+    slug: "oyster"
+    vertical: previous_job_parity
+
+  - company: "Quantexa"
+    ats: ashby
+    slug: "quantexa"
+    vertical: junior_ai
+
+  - company: "Resend"
+    ats: ashby
+    slug: "resend"
+    vertical: ai_startup
+
+  - company: "Seldon"
+    ats: ashby
+    slug: "seldon"
+    vertical: ai_startup
+
+  - company: "Supercell"
+    ats: ashby
+    slug: "supercell"
+    vertical: junior_ai
+
+  - company: "Sylvera"
+    ats: ashby
+    slug: "sylvera"
+    vertical: ai_startup
+
+  - company: "Thoughtworks"
+    ats: ashby
+    slug: "thoughtworks"
+    vertical: junior_ai
+
+  - company: "Trading 212"
+    ats: ashby
+    slug: "trading212"
+    vertical: junior_ai
+
+  - company: "Trainline"
+    ats: ashby
+    slug: "trainline"
+    vertical: junior_ai
+
+  - company: "Watershed"
+    ats: ashby
+    slug: "watershed"
+    vertical: previous_job_parity
+
+  - company: "Webflow"
+    ats: ashby
+    slug: "webflow"
+    vertical: previous_job_parity
+
+  - company: "Zapier"
+    ats: ashby
+    slug: "zapier"
+    vertical: previous_job_parity
+
+  - company: "Zilliz"
+    ats: ashby
+    slug: "zilliz"
+    vertical: ai_startup
+
+  - company: "Zoe"
+    ats: ashby
+    slug: "zoe"
+    vertical: ai_startup
+
+  - company: "Bitwarden"
+    ats: greenhouse
+    slug: "bitwarden"
+    vertical: previous_job_parity
+
+  - company: "Boku"
+    ats: greenhouse
+    slug: "boku"
+    vertical: junior_ai
+
+  - company: "CoreWeave"
+    ats: greenhouse
+    slug: "coreweave"
+    vertical: ai_startup
+
+  - company: "Descope"
+    ats: greenhouse
+    slug: "descope"
+    vertical: previous_job_parity
+
+  - company: "Endor Labs"
+    ats: greenhouse
+    slug: "endorlabs"
+    vertical: ai_startup
+
+  - company: "Fireblocks"
+    ats: greenhouse
+    slug: "fireblocks"
+    vertical: junior_ai
+
+  - company: "Flix"
+    ats: greenhouse
+    slug: "flix"
+    vertical: junior_ai
+
+  - company: "Flow Traders"
+    ats: greenhouse
+    slug: "flowtraders"
+    vertical: ai_startup
+
+  - company: "HiddenLayer"
+    ats: greenhouse
+    slug: "hiddenlayer"
+    vertical: ai_startup
+
+  - company: "IMC Trading"
+    ats: greenhouse
+    slug: "imc"
+    vertical: ai_startup
+
+  - company: "Jane Street"
+    ats: greenhouse
+    slug: "janestreet"
+    vertical: ai_startup
+
+  - company: "Jump Trading"
+    ats: greenhouse
+    slug: "jumptrading"
+    vertical: ai_startup
+
+  - company: "Man Group"
+    ats: greenhouse
+    slug: "mangroup"
+    vertical: ai_startup
+
+  - company: "Mirakl"
+    ats: greenhouse
+    slug: "mirakl"
+    vertical: junior_ai
+
+  - company: "Ovo Energy"
+    ats: greenhouse
+    slug: "ovoenergy"
+    vertical: junior_ai
+
+  - company: "PagerDuty"
+    ats: greenhouse
+    slug: "pagerduty"
+    vertical: junior_ai
+
+  - company: "Pendo"
+    ats: greenhouse
+    slug: "pendo"
+    vertical: junior_ai
+
+  - company: "Riverlane"
+    ats: greenhouse
+    slug: "riverlane"
+    vertical: ai_startup
+
+  - company: "Speechify"
+    ats: greenhouse
+    slug: "speechify"
+    vertical: ai_startup
+
+  - company: "Tavily"
+    ats: greenhouse
+    slug: "tavily"
+    vertical: ai_startup
+
+  - company: "Tines"
+    ats: greenhouse
+    slug: "tines"
+    vertical: previous_job_parity
+
+  - company: "Veriff"
+    ats: greenhouse
+    slug: "veriff"
+    vertical: ai_startup
+
+  - company: "Contentsquare"
+    ats: lever
+    slug: "contentsquare"
+    vertical: junior_ai
+
+  - company: "Healx"
+    ats: lever
+    slug: "healx"
+    vertical: ai_startup
+
+  - company: "Jobandtalent"
+    ats: lever
+    slug: "jobandtalent"
+    vertical: junior_ai
+
+  - company: "Scott Logic"
+    ats: lever
+    slug: "scottlogic"
+    vertical: junior_ai
+
+  - company: "ARM"
+    ats: pinpoint
+    slug: "arm"
+    vertical: junior_ai
+
+  - company: "BeZero Carbon"
+    ats: pinpoint
+    slug: "bezerocarbon"
+    vertical: ai_startup
+
+  - company: "Confluent"
+    ats: pinpoint
+    slug: "confluent"
+    vertical: junior_ai
+
+  - company: "Ravelin"
+    ats: pinpoint
+    slug: "ravelin"
+    vertical: ai_startup
+
+  - company: "Make"
+    ats: recruitee
+    slug: "make"
+    vertical: previous_job_parity
+
+  - company: "Lightyear"
+    ats: teamtailor
+    slug: "lightyear"
+    vertical: ai_startup
+
+  - company: "Monese"
+    ats: teamtailor
+    slug: "monese"
+    vertical: junior_ai
+
+  - company: "PayFit"
+    ats: teamtailor
+    slug: "payfit"
+    vertical: previous_job_parity
+
+  - company: "Sweep"
+    ats: teamtailor
+    slug: "sweep"
+    vertical: previous_job_parity
+
+  - company: "YuLife"
+    ats: teamtailor
+    slug: "yulife"
+    vertical: junior_ai
