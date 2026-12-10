@@ -207,3 +207,15 @@ def test_tier3_offline_triage_and_doc_and_digest_rendering() -> None:
     )
     assert "Open today's Application Prep Doc" not in digest.html_body
     assert "Application Prep Doc" not in digest.text_body
+
+
+def test_load_candidate_profile_env_override(monkeypatch) -> None:
+    from regektai.profile import load_candidate_profile
+
+    monkeypatch.setenv(
+        "REGEKTAI_CANDIDATE_PROFILE_YAML",
+        "summary: Custom Cloud Run Profile with GraphQL and Docker\nmax_yoe_required: 2\n",
+    )
+    prof = load_candidate_profile()
+    assert "GraphQL and Docker" in prof.summary
+    assert prof.max_yoe_required == 2

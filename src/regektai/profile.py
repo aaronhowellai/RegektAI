@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import yaml
@@ -121,7 +122,12 @@ class CandidateProfile(BaseModel):
 
 
 def load_candidate_profile(path: str | Path | None = None) -> CandidateProfile:
-    """Load candidate profile from explicit path, config/candidate_profile.yaml, or example fallback."""
+    """Load candidate profile from explicit path, REGEKTAI_CANDIDATE_PROFILE_YAML env var, local YAML, or example fallback."""
+    if path is None:
+        env_yaml = os.getenv("REGEKTAI_CANDIDATE_PROFILE_YAML", "").strip()
+        if env_yaml:
+            raw = yaml.safe_load(env_yaml) or {}
+            return CandidateProfile.model_validate(raw)
     candidates = (
         [Path(path)]
         if path

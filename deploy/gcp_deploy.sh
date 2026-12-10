@@ -52,7 +52,7 @@ gcloud builds submit --tag "${IMAGE}" --project="${PROJECT_ID}" .
 echo "=== 5. Deploying Cloud Run Job (${JOB_NAME}) ==="
 ENABLE_APPLICATION_PREP="${ENABLE_APPLICATION_PREP:-false}"
 ENV_VARS="REGEKTAI_STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},REGEKTAI_RECIPIENT_NAME=${RECIPIENT_NAME},REGEKTAI_RECIPIENT_EMAIL=${RECIPIENT_EMAIL},REGEKTAI_ENABLE_APPLICATION_PREP=${ENABLE_APPLICATION_PREP}"
-SECRETS="OPENAI_API_KEY=regektai-openai-api-key:latest,OPENROUTER_API_KEY=regektai-openrouter-api-key:latest,GMAIL_TOKEN_JSON=regektai-gmail-token:latest,REGEKTAI_CV_TEXT=regektai-cv-text:latest"
+SECRETS="OPENAI_API_KEY=regektai-openai-api-key:latest,OPENROUTER_API_KEY=regektai-openrouter-api-key:latest,GMAIL_TOKEN_JSON=regektai-gmail-token:latest,REGEKTAI_CV_TEXT=regektai-cv-text:latest,REGEKTAI_CANDIDATE_PROFILE_YAML=regektai-candidate-profile:latest"
 if [ "${ENABLE_APPLICATION_PREP}" = "true" ]; then
   SECRETS="${SECRETS},DRIVE_TOKEN_JSON=regektai-drive-token:latest,REGEKTAI_PREP_CONTEXT=regektai-prep-context:latest"
 fi
