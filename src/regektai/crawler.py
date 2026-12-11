@@ -40,6 +40,7 @@ class BoardTarget(BaseModel):
         "personio",
         "hn_hiring",
         "remotive",
+        "web_search_direct",
     ]
     slug: str
     vertical: Literal["previous_job_parity", "junior_ai", "ai_startup"]
@@ -679,6 +680,10 @@ def fetch_board_jobs(
         if board.ats == "remotive":
             url = f"https://remotive.com/api/remote-jobs?category={board.slug}"
             return parse_remotive_payload(board, _fetch_json(url, timeout=timeout)), None
+        if board.ats == "web_search_direct":
+            from regektai.web_search import search_direct_company_jobs
+
+            return search_direct_company_jobs(vertical=board.vertical, timeout=timeout)
         return [], f"Unsupported ATS: {board.ats}"
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
         return [], f"{board.company} ({board.ats}:{board.slug}): {exc}"

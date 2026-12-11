@@ -1,5 +1,5 @@
-# Curated 3-Vertical UK ATS Board & Curated Feed Registry (268 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
-# Supported connectors: ashby, greenhouse, lever, workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, hn_hiring, remotive
+# Curated 3-Vertical UK ATS Board & Curated Feed Registry (280 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
+# Supported connectors: ashby, greenhouse, lever, workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, hn_hiring, remotive, web_search_direct
 # Verticals: previous_job_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
 
 boards:
@@ -1345,3 +1345,65 @@ boards:
     ats: teamtailor
     slug: "yulife"
     vertical: junior_ai
+
+  # --- Foorilla Discovery Feeder (Verified Public ATS Endpoints) ---
+  - company: "Atominvest"
+    ats: ashby
+    slug: "atominvest"
+    vertical: ai_startup
+
+  - company: "Checkly"
+    ats: ashby
+    slug: "checkly"
+    vertical: ai_startup
+
+  - company: "Immersive Labs"
+    ats: ashby
+    slug: "immersivelabs"
+    vertical: ai_startup
+
+  - company: "Kernel"
+    ats: ashby
+    slug: "kernel"
+    vertical: ai_startup
+
+  - company: "Seccl"
+    ats: ashby
+    slug: "seccl"
+    vertical: ai_startup
+
+  - company: "Octopus Legacy"
+    ats: greenhouse
+    slug: "octopuslegacy"
+    vertical: ai_startup
+
+  - company: "Board Intelligence"
+    ats: lever
+    slug: "boardintelligence"
+    vertical: ai_startup
+
+  - company: "Valarian"
+    ats: lever
+    slug: "valarian"
+    vertical: ai_startup
+
+  - company: "WorkWave"
+    ats: lever
+    slug: "workwave"
+    vertical: ai_startup
+
+  - company: "Appvia"
+    ats: pinpoint
+    slug: "appvia"
+    vertical: ai_startup
+
+  - company: "Isio"
+    ats: teamtailor
+    slug: "isio"
+    vertical: ai_startup
+
+  # --- Direct-Company Past-Week Web Search (Brave Primary + Serper Graceful Backup; opt-in via API keys) ---
+  - company: "Direct Company Careers (UK Web Search)"
+    ats: web_search_direct
+    slug: "uk-direct-careers"
+    vertical: ai_startup
