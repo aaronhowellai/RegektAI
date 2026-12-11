@@ -1402,8 +1402,14 @@ boards:
     slug: "isio"
     vertical: ai_startup
 
-  # --- Direct-Company Past-Week Web Search (Brave Primary + Serper Graceful Backup; opt-in via API keys) ---
+  # --- Direct-Company Past-Month Web Search (Brave Primary + Serper Graceful Backup; opt-in via API keys) ---
   - company: "Direct Company Careers (UK Web Search)"
     ats: web_search_direct
     slug: "uk-direct-careers"
+    vertical: ai_startup
+
+  # --- Google Jobs 2-Hop Resolver (SerpApi engine=google_jobs; opt-in via SERPAPI_API_KEY) ---
+  - company: "Google Jobs UK (2-Hop Company Resolver)"
+    ats: google_jobs
+    slug: "uk-google-jobs"
     vertical: ai_startup

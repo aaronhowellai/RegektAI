@@ -56,11 +56,15 @@ SECRETS="OPENAI_API_KEY=regektai-openai-api-key:latest,OPENROUTER_API_KEY=regekt
 if [ "${ENABLE_APPLICATION_PREP}" = "true" ]; then
   SECRETS="${SECRETS},DRIVE_TOKEN_JSON=regektai-drive-token:latest,REGEKTAI_PREP_CONTEXT=regektai-prep-context:latest"
 fi
-if [ "${ENABLE_WEB_SEARCH_DIRECT:-false}" = "true" ]; then
+# Auto-mount optional search/discovery API keys whenever their Secret Manager secrets exist
+if gcloud secrets describe regektai-brave-search-api-key --project="${PROJECT_ID}" >/dev/null 2>&1; then
   SECRETS="${SECRETS},BRAVE_SEARCH_API_KEY=regektai-brave-search-api-key:latest"
-  if gcloud secrets describe regektai-serper-api-key --project="${PROJECT_ID}" >/dev/null 2>&1; then
-    SECRETS="${SECRETS},SERPER_API_KEY=regektai-serper-api-key:latest"
-  fi
+fi
+if gcloud secrets describe regektai-serper-api-key --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  SECRETS="${SECRETS},SERPER_API_KEY=regektai-serper-api-key:latest"
+fi
+if gcloud secrets describe regektai-serpapi-api-key --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  SECRETS="${SECRETS},SERPAPI_API_KEY=regektai-serpapi-api-key:latest"
 fi
 
 gcloud run jobs deploy "${JOB_NAME}" \

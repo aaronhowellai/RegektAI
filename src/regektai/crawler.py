@@ -41,6 +41,7 @@ class BoardTarget(BaseModel):
         "hn_hiring",
         "remotive",
         "web_search_direct",
+        "google_jobs",
     ]
     slug: str
     vertical: Literal["previous_job_parity", "junior_ai", "ai_startup"]
@@ -684,6 +685,10 @@ def fetch_board_jobs(
             from regektai.web_search import search_direct_company_jobs
 
             return search_direct_company_jobs(vertical=board.vertical, timeout=timeout)
+        if board.ats == "google_jobs":
+            from regektai.google_jobs import search_google_jobs
+
+            return search_google_jobs(vertical=board.vertical, timeout=timeout)
         return [], f"Unsupported ATS: {board.ats}"
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
         return [], f"{board.company} ({board.ats}:{board.slug}): {exc}"
