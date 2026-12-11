@@ -99,3 +99,38 @@ def test_search_skips_cleanly_when_no_keys_set(monkeypatch) -> None:
     jobs, err = search_direct_company_jobs(queries=("q1",))
     assert jobs == []
     assert err is None
+
+
+def test_default_queries_respect_brave_limits_and_block_noisy_aggregators() -> None:
+    from regektai.web_search import DEFAULT_DIRECT_QUERIES
+
+    for q in DEFAULT_DIRECT_QUERIES:
+        assert len(q) <= 600
+        assert len(q.split()) <= 75
+
+    assert is_direct_company_url("https://www.resumebuilder.careers/job/foo-bar") is False
+    assert is_direct_company_url("https://devitjobs.uk/jobs/foo-bar") is False
+    assert is_direct_company_url("https://bebee.com/gb/jobs/foo-bar") is False
+    assert is_direct_company_url("https://placed-app.com/jobs/job/foo-bar") is False
+
+
+def test_search_brave_pagination_advances_on_full_page(monkeypatch) -> None:
+    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "fake-brave")
+    monkeypatch.delenv("SERPER_API_KEY", raising=False)
+
+    page0 = [SearchHit(title=f"Role {i}", url=f"https://example{i}.co.uk/careers/eng-{i}", provider="brave") for i in range(2)]
+    page1 = [SearchHit(title="Role 2", url="https://example2.co.uk/careers/eng-2", provider="brave")]
+
+    seen_offsets: list[int] = []
+
+    def fake_brave(q: str, *, api_key: str, count: int = 20, offset: int = 0, freshness: str = "pm", timeout: float = 10.0):
+        seen_offsets.append(offset)
+        return page0 if offset == 0 else page1
+
+    with (
+        patch("regektai.web_search._query_brave", side_effect=fake_brave),
+        patch("regektai.web_search.verify_and_parse_company_job", return_value=None),
+    ):
+        search_direct_company_jobs(queries=("q1",), count_per_page=2, pages_per_query=2, request_delay_s=0)
+
+    assert seen_offsets == [0, 1]

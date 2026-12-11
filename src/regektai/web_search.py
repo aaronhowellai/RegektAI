@@ -24,12 +24,20 @@ from pydantic import BaseModel
 from regektai.form_extractor import DEFAULT_USER_AGENT, WAF_OR_CLOSED_MARKERS, strip_html
 from regektai.scorer import RawATSJob
 
-# Default UK/EMEA query vectors targeting direct company career pages (past week)
+# Concise inline -site: exclusions appended to search queries so aggregators don't crowd out direct company pages
+# (Brave Web Search limit: 600 chars / 75 words per query)
+SEARCH_SITE_EXCLUSIONS = (
+    "-site:devitjobs.uk -site:bebee.com -site:resumebuilder.careers -site:placed-app.com "
+    "-site:linkedin.com -site:indeed.co.uk -site:reed.co.uk -site:totaljobs.com "
+    "-site:glassdoor.co.uk -site:targetjobs.co.uk"
+)
+
+# Default UK/EMEA query vectors targeting direct company career pages (past month)
 DEFAULT_DIRECT_QUERIES: tuple[str, ...] = (
-    '("AI Engineer" OR "GenAI Engineer" OR "LLM Engineer") ("London" OR "Bristol" OR "UK Remote") (inurl:careers OR inurl:jobs)',
-    '("Full Stack Engineer" OR "Software Engineer") ("Python" AND ("React" OR "TypeScript")) ("London" OR "Bristol") (inurl:careers OR inurl:jobs)',
-    '("Product Engineer" OR "Automation Engineer") ("Python" OR "FastAPI" OR "TypeScript") ("London" OR "Bristol" OR "Cambridge") (inurl:careers OR inurl:jobs)',
-    '("Junior Software Engineer" OR "Graduate Software Engineer") ("Python" OR "TypeScript") ("London" OR "Bristol" OR "UK") (inurl:careers OR inurl:jobs)',
+    f'("AI Engineer" OR "GenAI Engineer" OR "LLM Engineer") ("London" OR "Bristol" OR "UK Remote") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
+    f'("Full Stack Engineer" OR "Software Engineer") ("Python" AND ("React" OR "TypeScript")) ("London" OR "Bristol") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
+    f'("Product Engineer" OR "Automation Engineer") ("Python" OR "FastAPI" OR "TypeScript") ("London" OR "Bristol" OR "Cambridge") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
+    f'("Junior Software Engineer" OR "Graduate Software Engineer" OR "Associate Software Engineer" OR "Software Engineer") ("Python" OR "TypeScript") ("London" OR "Bristol" OR "UK") -Senior -Staff -Principal -Lead -Manager (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
 )
 
 # Domains to exclude: job boards, aggregators, recruitment agencies, social sites, and hosted ATS
@@ -66,6 +74,20 @@ BLOCKED_DOMAINS: tuple[str, ...] = (
     "remoteok.com",
     "remoteitjobs.app",
     "targetjobs.co.uk",
+    "resumebuilder.careers",
+    "devitjobs.uk",
+    "bebee.com",
+    "placed-app.com",
+    "dataengineeringjobs.co.uk",
+    "roboticsjobs.co.uk",
+    "medicaltechnologyjobs.co.uk",
+    "grb.uk.com",
+    "metaintro.com",
+    "visajobsworldwide.com",
+    "haystackapp.io",
+    "civiljobs.co.uk",
+    "devsunite.com",
+    "jobs.ac.uk",
     "weworkremotely.com",
     "workatastartup.com",
     "ycombinator.com",
@@ -107,7 +129,7 @@ CAREER_PATH_RE = re.compile(
 )
 
 EXCLUDED_PATH_RE = re.compile(
-    r"/(?:blog|news|press|articles?|tag|category|categories|author|search|login|signin|signup|privacy|terms|all-jobs|open-positions)(?:/|$)",
+    r"/(?:blog|news|press|articles?|tag|category|categories|author|search|login|signin|signup|privacy|terms|all-jobs|open-positions|locations?)(?:/|$)",
     re.IGNORECASE,
 )
 
@@ -145,8 +167,19 @@ def is_direct_company_url(url: str) -> bool:
     return True
 
 
-def _query_brave(query: str, *, api_key: str, count: int = 10, timeout: float = 10.0) -> list[SearchHit]:
-    params = urlencode({"q": query, "freshness": "pw", "country": "GB", "count": count})
+def _query_brave(
+    query: str,
+    *,
+    api_key: str,
+    count: int = 20,
+    offset: int = 0,
+    freshness: str = "pm",
+    timeout: float = 10.0,
+) -> list[SearchHit]:
+    params_dict: dict[str, Any] = {"q": query, "freshness": freshness, "country": "GB", "count": count}
+    if offset > 0:
+        params_dict["offset"] = offset
+    params = urlencode(params_dict)
     url = f"https://api.search.brave.com/res/v1/web/search?{params}"
     req = Request(
         url,
@@ -172,8 +205,15 @@ def _query_brave(query: str, *, api_key: str, count: int = 10, timeout: float = 
     ]
 
 
-def _query_serper(query: str, *, api_key: str, count: int = 10, timeout: float = 10.0) -> list[SearchHit]:
-    payload = json.dumps({"q": query, "gl": "gb", "tbs": "qdr:w", "num": count}).encode("utf-8")
+def _query_serper(
+    query: str,
+    *,
+    api_key: str,
+    count: int = 20,
+    tbs: str = "qdr:m",
+    timeout: float = 10.0,
+) -> list[SearchHit]:
+    payload = json.dumps({"q": query, "gl": "gb", "tbs": tbs, "num": count}).encode("utf-8")
     req = Request(
         "https://google.serper.dev/search",
         data=payload,
@@ -222,7 +262,7 @@ def _extract_jobposting_jsonld(html_body: str) -> dict[str, Any] | None:
     return None
 
 
-def _is_fresh_date(date_str: str | None, max_age_days: int = 14) -> bool:
+def _is_fresh_date(date_str: str | None, max_age_days: int = 31) -> bool:
     if not date_str:
         return True
     m = re.search(r"(\d{4}-\d{2}-\d{2})", str(date_str))
@@ -337,9 +377,14 @@ def search_direct_company_jobs(
     vertical: str = "ai_startup",
     queries: tuple[str, ...] = DEFAULT_DIRECT_QUERIES,
     timeout: float = 10.0,
-    max_pages_to_verify: int = 24,
+    count_per_page: int = 20,
+    pages_per_query: int = 2,
+    max_pages_to_verify: int = 40,
+    request_delay_s: float = 1.1,
 ) -> tuple[list[RawATSJob], str | None]:
-    """Run past-week UK search via Brave (primary) with graceful failover to Serper (backup)."""
+    """Run past-month UK search via Brave (primary, paginated) with graceful failover to Serper (backup)."""
+    import time
+
     brave_key = os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
     serper_key = os.getenv("SERPER_API_KEY", "").strip()
     if not brave_key and not serper_key:
@@ -348,19 +393,34 @@ def search_direct_company_jobs(
     hits: list[SearchHit] = []
     seen_urls: set[str] = set()
     brave_tripped = not bool(brave_key)
+    brave_calls = 0
     last_err: str | None = None
 
     for q in queries:
         batch: list[SearchHit] = []
         if not brave_tripped:
-            try:
-                batch = _query_brave(q, api_key=brave_key, timeout=timeout)
-            except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
-                brave_tripped = True
-                last_err = f"Brave primary failed ({exc}); failing over to Serper backup"
+            for offset in range(max(1, pages_per_query)):
+                if brave_calls > 0 and request_delay_s > 0:
+                    time.sleep(request_delay_s)
+                brave_calls += 1
+                try:
+                    page_hits = _query_brave(
+                        q,
+                        api_key=brave_key,
+                        count=count_per_page,
+                        offset=offset,
+                        timeout=timeout,
+                    )
+                except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+                    brave_tripped = True
+                    last_err = f"Brave primary failed ({exc}); failing over to Serper backup"
+                    break
+                batch.extend(page_hits)
+                if len(page_hits) < count_per_page:
+                    break
         if not batch and serper_key:
             try:
-                batch = _query_serper(q, api_key=serper_key, timeout=timeout)
+                batch = _query_serper(q, api_key=serper_key, count=count_per_page, timeout=timeout)
                 last_err = None
             except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
                 last_err = f"Serper backup failed ({exc})"
