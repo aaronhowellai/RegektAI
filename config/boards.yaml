@@ -1423,6 +1423,11 @@ boards:
     slug: "snowflake"
     vertical: junior_ai
 
+  - company: "Act"
+    ats: ashby
+    slug: "actcareers"
+    vertical: ai_startup
+
   - company: "Airbnb"
     ats: greenhouse
     slug: "airbnb"
