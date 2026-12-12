@@ -1,0 +1,202 @@
+[
+  {
+    "id": "tp-01-ai-eval-product-eng",
+    "bucket": "true_positive",
+    "expected": "APPLY",
+    "company": "GovTech AI",
+    "title": "Product Engineer - AI Evaluation",
+    "location": "London, UK",
+    "vertical": "ai_startup",
+    "jd_text": "Build our AI evaluation suite in Python and TypeScript. Work with prompt engineers and domain experts to turn knowledge into automated evals, REST APIs, React internal tools, and CI/CD quality gates. 1-3 years experience."
+  },
+  {
+    "id": "tp-02-fullstack-genai-bristol",
+    "bucket": "true_positive",
+    "expected": "APPLY",
+    "company": "WestCode Labs",
+    "title": "Full Stack AI Engineer",
+    "location": "Bristol, UK",
+    "vertical": "previous_job_parity",
+    "jd_text": "Build production GenAI web apps using Python, FastAPI, React, TypeScript, PostgreSQL with pgvector RAG, and Docker on AWS. Early-career to mid-level builders welcome."
+  },
+  {
+    "id": "tp-03-automation-n8n-remote",
+    "bucket": "true_positive",
+    "expected": "APPLY",
+    "company": "FlowOps UK",
+    "title": "AI & Automation Engineer",
+    "location": "UK Remote",
+    "vertical": "previous_job_parity",
+    "jd_text": "Design workflow automation pipelines with n8n, Python, REST APIs, LLM agents, and PostgreSQL. Own internal ops tooling from prototype to production."
+  },
+  {
+    "id": "tp-04-fde-london",
+    "bucket": "true_positive",
+    "expected": "APPLY",
+    "company": "Frontier Systems",
+    "title": "Forward Deployed Engineer",
+    "location": "London (Hybrid)",
+    "vertical": "ai_startup",
+    "jd_text": "Ship Python, TypeScript, React, and LLM agent integrations directly with enterprise customers. Build RAG pipelines, API integrations, and evaluation harnesses. No minimum years required."
+  },
+  {
+    "id": "tp-05-junior-python-ts",
+    "bucket": "true_positive",
+    "expected": "APPLY",
+    "company": "ScaleStart",
+    "title": "Junior Software Engineer",
+    "location": "London, United Kingdom",
+    "vertical": "junior_ai",
+    "jd_text": "Work across Python, FastAPI, TypeScript, React, PostgreSQL, and Docker to build AI-native customer workflows. Strong portfolio or 1-2 years commercial experience."
+  },
+  {
+    "id": "tp-06-design-engineer",
+    "bucket": "true_positive",
+    "expected": "APPLY",
+    "company": "CraftAI",
+    "title": "Design Engineer",
+    "location": "London",
+    "vertical": "ai_startup",
+    "jd_text": "Combine product design sensibility with TypeScript, React, Next.js, Python REST APIs, and LLM agent UIs. Ship polished AI-native interfaces fast."
+  },
+  {
+    "id": "tp-07-sde-london",
+    "bucket": "true_positive",
+    "expected": "APPLY",
+    "company": "CloudScale UK",
+    "title": "Software Development Engineer",
+    "location": "London, England, GBR",
+    "vertical": "junior_ai",
+    "jd_text": "Build backend services and AI automation workflows in Python, TypeScript, REST APIs, AWS Lambda, PostgreSQL, and Docker. 1-3 years experience."
+  },
+  {
+    "id": "tp-08-mts-agentic",
+    "bucket": "true_positive",
+    "expected": "APPLY",
+    "company": "AgentOS",
+    "title": "Member of Technical Staff - Agentic AI",
+    "location": "London, UK",
+    "vertical": "ai_startup",
+    "jd_text": "Build multi-step LLM agent orchestration, RAG memory retrieval, tool calling, Python, TypeScript, FastAPI, and evaluation benchmarks."
+  },
+  {
+    "id": "fp-01-or-list-languages",
+    "bucket": "false_positive_ko_rescue",
+    "expected": "APPLY",
+    "company": "Polyglot AI",
+    "title": "Software Engineer",
+    "location": "London, UK",
+    "vertical": "ai_startup",
+    "jd_text": "We value strong builders fluent in Python, Go, Java, or TypeScript. You will build React frontends, FastAPI REST APIs, PostgreSQL services, and LLM agents. No minimum years of experience."
+  },
+  {
+    "id": "fp-02-cs-fundamentals-not-degree",
+    "bucket": "false_positive_ko_rescue",
+    "expected": "APPLY",
+    "company": "Pragmatic Tech",
+    "title": "Applied AI Engineer",
+    "location": "Cambridge, UK",
+    "vertical": "junior_ai",
+    "jd_text": "Strong computer science fundamentals and practical shipping ability in Python, TypeScript, React, RAG, and LLM APIs. Non-traditional and self-taught backgrounds welcome."
+  },
+  {
+    "id": "fp-03-nice-to-have-stack",
+    "bucket": "false_positive_ko_rescue",
+    "expected": "APPLY",
+    "company": "Nimble Labs",
+    "title": "Product Engineer",
+    "location": "EMEA Remote",
+    "vertical": "ai_startup",
+    "jd_text": "Core stack: Python, TypeScript, React, PostgreSQL, REST APIs, and GenAI workflows. Nice to have: Kubernetes or Rust experience. We care about what you have shipped."
+  },
+  {
+    "id": "fp-04-no-min-yoe",
+    "bucket": "false_positive_ko_rescue",
+    "expected": "APPLY",
+    "company": "Velocity AI",
+    "title": "AI Developer",
+    "location": "London, UK",
+    "vertical": "ai_startup",
+    "jd_text": "Build Python, FastAPI, TypeScript, React, and n8n workflow automations with OpenAI and Anthropic APIs. We do not set a minimum number of years of experience."
+  },
+  {
+    "id": "ko-01-senior-7yoe",
+    "bucket": "hard_ko",
+    "expected": "SKIP",
+    "company": "BigEnterprise",
+    "title": "Senior Staff Software Engineer",
+    "location": "London, UK",
+    "vertical": "ai_startup",
+    "jd_text": "Requires 7+ years of commercial experience leading distributed systems architecture in Python, TypeScript, React, and LLMs."
+  },
+  {
+    "id": "ko-02-active-sc-clearance",
+    "bucket": "hard_ko",
+    "expected": "SKIP",
+    "company": "DefenceCorp UK",
+    "title": "AI Software Engineer",
+    "location": "Bristol, UK",
+    "vertical": "junior_ai",
+    "jd_text": "Candidates must hold active SC clearance on day one. Build Python, RAG, PostgreSQL, and REST APIs for UK defence programmes."
+  },
+  {
+    "id": "ko-03-us-only-location",
+    "bucket": "hard_ko",
+    "expected": "SKIP",
+    "company": "BayArea AI",
+    "title": "AI Engineer",
+    "location": "San Francisco, CA",
+    "vertical": "ai_startup",
+    "jd_text": "Onsite 5 days/week in San Francisco. Build Python, TypeScript, React, and LLM agent systems."
+  },
+  {
+    "id": "ko-04-mandatory-cs-phd",
+    "bucket": "hard_ko",
+    "expected": "SKIP",
+    "company": "DeepResearch Ltd",
+    "title": "Applied AI Engineer",
+    "location": "London, UK",
+    "vertical": "ai_startup",
+    "jd_text": "Mandatory PhD in Computer Science required. Build Python and LLM systems."
+  },
+  {
+    "id": "ko-05-non-target-eu-onsite",
+    "bucket": "hard_ko",
+    "expected": "SKIP",
+    "company": "EuroTech GmbH",
+    "title": "Software Engineer",
+    "location": "Berlin, Germany (Onsite)",
+    "vertical": "ai_startup",
+    "jd_text": "Onsite in Berlin. Build Python, TypeScript, React, and GenAI workflows."
+  },
+  {
+    "id": "ko-06-high-yoe-hidden",
+    "bucket": "hard_ko",
+    "expected": "SKIP",
+    "company": "LegacyBank",
+    "title": "Software Engineer",
+    "location": "London, UK",
+    "vertical": "junior_ai",
+    "jd_text": "Minimum 6+ years of commercial experience building Python, SQL, and REST APIs in investment banking."
+  },
+  {
+    "id": "ko-07-embedded-cpp-low-fit",
+    "bucket": "hard_ko",
+    "expected": "SKIP",
+    "company": "SiliconWorks",
+    "title": "Embedded Firmware Engineer",
+    "location": "Bristol, UK",
+    "vertical": "junior_ai",
+    "jd_text": "Write bare-metal C, C++, RTOS, and Verilog firmware for ARM microcontrollers and FPGA boards."
+  },
+  {
+    "id": "ko-08-principal-title",
+    "bucket": "hard_ko",
+    "expected": "SKIP",
+    "company": "HyperScale AI",
+    "title": "Principal AI Engineer",
+    "location": "London, UK",
+    "vertical": "ai_startup",
+    "jd_text": "Own company-wide AI architecture across Python, TypeScript, RAG, and LLM agents. 8+ years experience."
+  }
+]

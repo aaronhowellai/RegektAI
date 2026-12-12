@@ -68,17 +68,10 @@ class JDVerificationResult(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
 
 
-SYSTEM_PROMPT = """You are a strict, pragmatic UK technical recruiting auditor verifying an automated ATS rubric score against the candidate's constraints.
-Your job is to catch TWO error classes:
-1. FALSE-POSITIVE KOs: Regex flagged a stack/degree/YoE KO when the JD actually says "e.g. Python, Go, Java or TypeScript" (OR-list), "Nice to Have / Desirable", "computer science fundamentals" (not a CS degree), or "we don't set a minimum number of years".
-2. HIDDEN KOs (MUST return true_verdict="SKIP" and adjusted_score <= 40):
-   - Seniority / YoE mismatch: Role is Senior/Staff/Lead/Principal/Manager OR requires > candidate's max_yoe_required (e.g., 4+, 5+, 6+, 7+ years of commercial experience, or senior-level architecture/mentoring expectations). Always check YoE explicitly and record it in yoe_requirement_read.
-   - University / degree gate: "Oxbridge/Russell Group STEM required" or mandatory CS/PhD degree when candidate has_cs_degree=False.
-   - Clearance gate: "must already hold active SC/DV clearance" when candidate has_security_clearance=False.
-   - Location gate: US-only, non-UK EU-only (e.g., Ireland/Germany Remote), or non-target UK city on-site.
-   - Paid training course / fee refund scam.
+from regektai.prompts import load_prompt
 
-Return strictly valid JSON matching the schema. Be concise and factual."""
+VERIFIER_PROMPT_TEMPLATE = load_prompt("verifier_v1")
+SYSTEM_PROMPT = VERIFIER_PROMPT_TEMPLATE.system_prompt
 
 
 def resolve_verifier_mode(cfg: LLMVerifierConfig) -> tuple[str, str | None]:

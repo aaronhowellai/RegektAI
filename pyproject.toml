@@ -48,7 +48,7 @@ regekt = "regektai.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-regektai = ["templates/*.html"]
+regektai = ["templates/*.html", "prompts/*.yaml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

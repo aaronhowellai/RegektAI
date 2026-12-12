@@ -13,16 +13,19 @@ from regektai.agent_verifier import audit_job_with_agent
 from regektai.config import RegektConfig, load_config, save_config
 from regektai.crawler import crawl_boards, load_board_registry
 from regektai.doc_writer import create_consolidated_google_doc, write_prep_preview
+from regektai.evaluator import run_golden_eval
 from regektai.form_extractor import extract_application_form
 from regektai.gmail_client import GmailClient, GmailClientError
 from regektai.mailer import DigestMatchItem, DigestSkipItem, render_apple_digest, write_preview_html
-from regektai.prep_generator import JobPrepResult, generate_job_prep, load_prep_context
+from regektai.prep_generator import PREP_PROMPT_TEMPLATE, JobPrepResult, generate_job_prep, load_prep_context
 from regektai.profile import load_candidate_profile
 from regektai.runlog import RunLogEntry, RunLogger
 from regektai.scorer import score_raw_job
 from regektai.store import SQLiteStateStore, StateStore, make_job_fingerprint
+from regektai.telemetry import StageTimer, log_event
 from regektai.triage import decide_triage_action, heuristic_classify_email
 from regektai.verifier import (
+    VERIFIER_PROMPT_TEMPLATE,
     FallbackCircuitBreaker,
     JobCandidate,
     resolve_verifier_mode,
@@ -94,6 +97,7 @@ def _open_state_store(cfg: RegektConfig) -> StateStore:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    run_timer = StageTimer()
     cfg, _ = _resolve_config(args.config)
     now_uk = cfg.now_local()
     allowed, reason = cfg.schedule.is_run_allowed(now_uk)
@@ -480,6 +484,62 @@ def cmd_run(args: argparse.Namespace) -> int:
                 f"(next batch of up to {cfg.filtering.max_per_email} eligible after "
                 f"{cfg.filtering.min_email_spacing_hours:.1f}h)."
             )
+    log_event(
+        "run_complete",
+        "Pipeline run summary",
+        run_id=run_id,
+        mode=run_mode,
+        verifier=verifier_tag,
+        verifier_prompt=VERIFIER_PROMPT_TEMPLATE.tag,
+        prep_prompt=PREP_PROMPT_TEMPLATE.tag,
+        matches=len(matches),
+        email_cap=email_cap,
+        overflow_queued=len(overflow_items),
+        skips=len(skips),
+        skipped_applied=skipped_applied_count,
+        board_warnings=len(crawl_errors),
+        duration_ms=run_timer.elapsed_ms(),
+    )
+    return 0
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    """Run the SDLC golden-set eval regression harness (offline CI gate or --live LLM A/B)."""
+    cfg, _ = _resolve_config(args.config)
+    profile = load_candidate_profile(args.profile) if args.profile else None
+    timer = StageTimer()
+    report = run_golden_eval(
+        golden_path=args.golden,
+        profile=profile,
+        llm_cfg=cfg.llm_verifier,
+        min_score_threshold=args.min_score,
+        live=args.live,
+    )
+    log_event(
+        "eval_complete",
+        "Golden-set evaluation finished",
+        mode=report.mode,
+        prompt_tag=report.prompt_tag,
+        passed=f"{report.passed_cases}/{report.total_cases}",
+        accuracy=report.accuracy,
+        precision=report.precision,
+        recall=report.recall,
+        f1=report.f1,
+        ko_leak_rate=report.ko_leak_rate,
+        duration_ms=timer.elapsed_ms(),
+    )
+    for o in report.outcomes:
+        if not o.passed:
+            print(
+                f"  [MISS] {o.id} ({o.bucket}): expected={o.expected} predicted={o.predicted} "
+                f"raw={o.raw_score} eff={o.effective_score} adj={o.adjusted_score} ko={o.regex_ko_flags}"
+            )
+    if report.ko_leak_rate > args.max_ko_leak:
+        print(f"[EVAL GATE FAILED] ko_leak_rate={report.ko_leak_rate} > max_ko_leak={args.max_ko_leak}")
+        return 1
+    if report.recall < args.min_recall:
+        print(f"[EVAL GATE FAILED] recall={report.recall} < min_recall={args.min_recall}")
+        return 1
     return 0
 
 
@@ -758,6 +818,15 @@ def main() -> int:
     p_drain.add_argument("--prep-preview-out", default="output/prep_overflow_preview.md")
     p_drain.add_argument("--preview-out", default="output/digest_overflow_preview.html")
     p_drain.set_defaults(func=cmd_drain_overflow)
+
+    p_eval = sub.add_parser("eval", help="Run SDLC golden-set evaluation regression suite")
+    p_eval.add_argument("--golden", default="evals/golden_set.json", help="Path to golden-set JSON file")
+    p_eval.add_argument("--profile", default=None, help="Optional candidate profile YAML")
+    p_eval.add_argument("--live", action="store_true", help="Invoke live Stage 2b LLM verifier instead of offline deterministic mode")
+    p_eval.add_argument("--min-score", type=float, default=65.0, help="Score threshold for APPLY classification")
+    p_eval.add_argument("--max-ko-leak", type=float, default=0.0, help="Maximum allowed hard-KO leak rate (default 0.0)")
+    p_eval.add_argument("--min-recall", type=float, default=0.85, help="Minimum required APPLY recall (default 0.85)")
+    p_eval.set_defaults(func=cmd_eval)
 
     p_prep = sub.add_parser("prep", help="Run Stage 3 form extraction & prep drafting on explicit job URL(s)")
     p_prep.add_argument("--url", action="append", required=True, help="Job URL to extract (may be repeated)")

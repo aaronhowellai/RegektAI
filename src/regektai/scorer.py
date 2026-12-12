@@ -95,7 +95,8 @@ def normalise_uk_location(location: str) -> str:
 
 def is_excluded_title(title: str, profile: CandidateProfile) -> bool:
     """Fast pre-filter to drop non-engineering or executive roles before scoring."""
-    t = title.lower()
+    # Allow "Member of Technical Staff" (frontier AI lab standard title) without tripping "staff "
+    t = title.lower().replace("member of technical staff", "mts")
     return any(kw in t for kw in profile.exclude_title_keywords)
 
 
