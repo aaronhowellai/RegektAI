@@ -1,4 +1,4 @@
-# Curated 3-Vertical UK ATS Board & Curated Feed Registry (1017 VERIFIED PUBLIC ENDPOINTS - ZERO 404s)
+# Curated 3-Vertical UK ATS Board & Curated Feed Registry (1241 VERIFIED PUBLIC ENDPOINTS - ZERO 404s)
 # Supported connectors (20): ashby, greenhouse, lever (US/EU), workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, rippling, bamboohr, google_careers, amazon_jobs, apple_jobs, netflix_jobs, hn_hiring, remotive, web_search_direct, google_jobs, sitemap_careers
 # Verticals: previous_job_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
 
@@ -5104,5 +5104,1132 @@ boards:
   - company: "Xshore"
     ats: teamtailor
     slug: "xshore"
+    vertical: ai_startup
+
+  # --- Deep Single-ATS Harvest: personio (+27) ---
+  - company: "Accure"
+    ats: personio
+    slug: "accure"
+    vertical: ai_startup
+
+  - company: "Audif1"
+    ats: personio
+    slug: "audif1"
+    vertical: ai_startup
+
+  - company: "Auvesy Mdt Holding Gmbh"
+    ats: personio
+    slug: "auvesy-mdt-holding-gmbh"
+    vertical: ai_startup
+
+  - company: "Brandleadership"
+    ats: personio
+    slug: "brandleadership"
+    vertical: ai_startup
+
+  - company: "Chrono24"
+    ats: personio
+    slug: "chrono24"
+    vertical: ai_startup
+
+  - company: "Cloover"
+    ats: personio
+    slug: "cloover"
+    vertical: ai_startup
+
+  - company: "Desotec"
+    ats: personio
+    slug: "desotec"
+    vertical: ai_startup
+
+  - company: "Docuware"
+    ats: personio
+    slug: "docuware"
+    vertical: ai_startup
+
+  - company: "Eorbit Gmbh"
+    ats: personio
+    slug: "eorbit-gmbh"
+    vertical: ai_startup
+
+  - company: "Eqs Group"
+    ats: personio
+    slug: "eqs-group"
+    vertical: ai_startup
+
+  - company: "Everlastconsulting"
+    ats: personio
+    slug: "everlastconsulting"
+    vertical: ai_startup
+
+  - company: "Huz"
+    ats: personio
+    slug: "huz"
+    vertical: ai_startup
+
+  - company: "Jedox"
+    ats: personio
+    slug: "jedox"
+    vertical: ai_startup
+
+  - company: "Nfon"
+    ats: personio
+    slug: "nfon"
+    vertical: ai_startup
+
+  - company: "Planqc Gmbh"
+    ats: personio
+    slug: "planqc-gmbh"
+    vertical: ai_startup
+
+  - company: "Ptg"
+    ats: personio
+    slug: "ptg"
+    vertical: ai_startup
+
+  - company: "Quantilope Gmbh"
+    ats: personio
+    slug: "quantilope-gmbh"
+    vertical: ai_startup
+
+  - company: "Sawoo Gmbh"
+    ats: personio
+    slug: "sawoo-gmbh"
+    vertical: ai_startup
+
+  - company: "Spectrum Life"
+    ats: personio
+    slug: "spectrum-life"
+    vertical: ai_startup
+
+  - company: "Sungrow Emea"
+    ats: personio
+    slug: "sungrow-emea"
+    vertical: ai_startup
+
+  - company: "Testbusters"
+    ats: personio
+    slug: "testbusters"
+    vertical: ai_startup
+
+  - company: "Thermoteknix"
+    ats: personio
+    slug: "thermoteknix"
+    vertical: ai_startup
+
+  - company: "Transitionzero"
+    ats: personio
+    slug: "transitionzero"
+    vertical: ai_startup
+
+  - company: "Ultralytics"
+    ats: personio
+    slug: "ultralytics"
+    vertical: ai_startup
+
+  - company: "Vmray Gmbh"
+    ats: personio
+    slug: "vmray-gmbh"
+    vertical: ai_startup
+
+  - company: "Wire 1"
+    ats: personio
+    slug: "wire-1"
+    vertical: ai_startup
+
+  - company: "Workidentity"
+    ats: personio
+    slug: "workidentity"
+    vertical: ai_startup
+
+  # --- Deep Single-ATS Harvest: rippling (+27) ---
+  - company: "Advanced Navigation"
+    ats: rippling
+    slug: "advanced-navigation"
+    vertical: ai_startup
+
+  - company: "Agilitypr"
+    ats: rippling
+    slug: "agilitypr"
+    vertical: ai_startup
+
+  - company: "Anaconda"
+    ats: rippling
+    slug: "anaconda"
+    vertical: ai_startup
+
+  - company: "Atreides"
+    ats: rippling
+    slug: "atreides"
+    vertical: ai_startup
+
+  - company: "Beam Benefits"
+    ats: rippling
+    slug: "beam-benefits"
+    vertical: ai_startup
+
+  - company: "Conductor"
+    ats: rippling
+    slug: "conductor"
+    vertical: ai_startup
+
+  - company: "Cullen Jewellery"
+    ats: rippling
+    slug: "cullen-jewellery"
+    vertical: ai_startup
+
+  - company: "Curve Dental"
+    ats: rippling
+    slug: "curve-dental"
+    vertical: ai_startup
+
+  - company: "Dynamo AI"
+    ats: rippling
+    slug: "dynamo-ai"
+    vertical: ai_startup
+
+  - company: "Engineeredarts"
+    ats: rippling
+    slug: "engineeredarts"
+    vertical: ai_startup
+
+  - company: "Expo"
+    ats: rippling
+    slug: "expo"
+    vertical: ai_startup
+
+  - company: "Fogsphere"
+    ats: rippling
+    slug: "fogsphere"
+    vertical: ai_startup
+
+  - company: "Foundant Careers"
+    ats: rippling
+    slug: "foundant-careers"
+    vertical: ai_startup
+
+  - company: "Gridsight"
+    ats: rippling
+    slug: "gridsight"
+    vertical: ai_startup
+
+  - company: "Hammerspace"
+    ats: rippling
+    slug: "hammerspace"
+    vertical: ai_startup
+
+  - company: "Iconic"
+    ats: rippling
+    slug: "iconic"
+    vertical: ai_startup
+
+  - company: "Icp Globalcareers"
+    ats: rippling
+    slug: "icp-globalcareers"
+    vertical: ai_startup
+
+  - company: "Inspectoriocareers"
+    ats: rippling
+    slug: "inspectoriocareers"
+    vertical: ai_startup
+
+  - company: "Kai Cyber Inc"
+    ats: rippling
+    slug: "kai-cyber-inc"
+    vertical: ai_startup
+
+  - company: "Luma Financial Technologies"
+    ats: rippling
+    slug: "luma-financial-technologies"
+    vertical: ai_startup
+
+  - company: "Malwarebytes"
+    ats: rippling
+    slug: "malwarebytes"
+    vertical: ai_startup
+
+  - company: "Mission Underwriting Services"
+    ats: rippling
+    slug: "mission-underwriting-services"
+    vertical: ai_startup
+
+  - company: "Nerdio Careers"
+    ats: rippling
+    slug: "nerdio-careers"
+    vertical: ai_startup
+
+  - company: "Obsequio Group"
+    ats: rippling
+    slug: "obsequio-group"
+    vertical: ai_startup
+
+  - company: "Pythian"
+    ats: rippling
+    slug: "pythian"
+    vertical: ai_startup
+
+  - company: "Qoria"
+    ats: rippling
+    slug: "qoria"
+    vertical: ai_startup
+
+  - company: "Rudderstack Careers"
+    ats: rippling
+    slug: "rudderstack-careers"
+    vertical: ai_startup
+
+  # --- Deep Single-ATS Harvest: recruitee (+18) ---
+  - company: "8 West Consulting"
+    ats: recruitee
+    slug: "8westconsulting"
+    vertical: ai_startup
+
+  - company: "Advancy Partners"
+    ats: recruitee
+    slug: "advancy"
+    vertical: ai_startup
+
+  - company: "AJ Walter Aviation"
+    ats: recruitee
+    slug: "ajwalter"
+    vertical: ai_startup
+
+  - company: "Auditdata"
+    ats: recruitee
+    slug: "auditdata"
+    vertical: ai_startup
+
+  - company: "Avant Arte"
+    ats: recruitee
+    slug: "avantarte"
+    vertical: ai_startup
+
+  - company: "BCN Group"
+    ats: recruitee
+    slug: "bcngroup"
+    vertical: ai_startup
+
+  - company: "Build Circle"
+    ats: recruitee
+    slug: "buildcircle"
+    vertical: ai_startup
+
+  - company: "DCK Group"
+    ats: recruitee
+    slug: "dckgroup"
+    vertical: ai_startup
+
+  - company: "Dealroom.co"
+    ats: recruitee
+    slug: "dealroomco"
+    vertical: ai_startup
+
+  - company: "Decoded Limited"
+    ats: recruitee
+    slug: "decoded"
+    vertical: ai_startup
+
+  - company: "DeepHealth"
+    ats: recruitee
+    slug: "deephealth"
+    vertical: ai_startup
+
+  - company: "Delta Capita"
+    ats: recruitee
+    slug: "careersdeltacapita"
+    vertical: ai_startup
+
+  - company: "Digital Forms"
+    ats: recruitee
+    slug: "digitalforms"
+    vertical: ai_startup
+
+  - company: "Distilled"
+    ats: recruitee
+    slug: "distilled"
+    vertical: ai_startup
+
+  - company: "Ensera Design"
+    ats: recruitee
+    slug: "enseradesign"
+    vertical: ai_startup
+
+  - company: "Hostaway"
+    ats: recruitee
+    slug: "hostaway"
+    vertical: ai_startup
+
+  - company: "LawAdvisor Ventures Ltd."
+    ats: recruitee
+    slug: "counseluniverse"
+    vertical: ai_startup
+
+  # --- Deep Single-ATS Harvest: pinpoint (+29) ---
+  - company: "Accelercomm"
+    ats: pinpoint
+    slug: "accelercomm"
+    vertical: ai_startup
+
+  - company: "Algomarketing"
+    ats: pinpoint
+    slug: "algomarketing"
+    vertical: ai_startup
+
+  - company: "Arrowglobal"
+    ats: pinpoint
+    slug: "arrowglobal"
+    vertical: ai_startup
+
+  - company: "Bactobio"
+    ats: pinpoint
+    slug: "bactobio"
+    vertical: ai_startup
+
+  - company: "Bmt"
+    ats: pinpoint
+    slug: "bmt"
+    vertical: ai_startup
+
+  - company: "Bright"
+    ats: pinpoint
+    slug: "bright"
+    vertical: ai_startup
+
+  - company: "Disturbia"
+    ats: pinpoint
+    slug: "disturbia"
+    vertical: ai_startup
+
+  - company: "Gloryglobal"
+    ats: pinpoint
+    slug: "gloryglobal"
+    vertical: ai_startup
+
+  - company: "Harpercollins"
+    ats: pinpoint
+    slug: "harpercollins"
+    vertical: ai_startup
+
+  - company: "Hazelcast"
+    ats: pinpoint
+    slug: "hazelcast"
+    vertical: ai_startup
+
+  - company: "Indrive"
+    ats: pinpoint
+    slug: "indrive"
+    vertical: ai_startup
+
+  - company: "Intermedia"
+    ats: pinpoint
+    slug: "intermedia"
+    vertical: ai_startup
+
+  - company: "Kharon"
+    ats: pinpoint
+    slug: "kharon"
+    vertical: ai_startup
+
+  - company: "Matter"
+    ats: pinpoint
+    slug: "matter"
+    vertical: ai_startup
+
+  - company: "Menzies"
+    ats: pinpoint
+    slug: "menzies"
+    vertical: ai_startup
+
+  - company: "Migso Pcubed"
+    ats: pinpoint
+    slug: "migso-pcubed"
+    vertical: ai_startup
+
+  - company: "Mooreks"
+    ats: pinpoint
+    slug: "mooreks"
+    vertical: ai_startup
+
+  - company: "Nccgroup"
+    ats: pinpoint
+    slug: "nccgroup"
+    vertical: ai_startup
+
+  - company: "Oneworld"
+    ats: pinpoint
+    slug: "oneworld"
+    vertical: ai_startup
+
+  - company: "Rlb"
+    ats: pinpoint
+    slug: "rlb"
+    vertical: ai_startup
+
+  - company: "Rowdentech"
+    ats: pinpoint
+    slug: "rowdentech"
+    vertical: ai_startup
+
+  - company: "Transformuk"
+    ats: pinpoint
+    slug: "transformuk"
+    vertical: ai_startup
+
+  - company: "Trant"
+    ats: pinpoint
+    slug: "trant"
+    vertical: ai_startup
+
+  - company: "Ttep"
+    ats: pinpoint
+    slug: "ttep"
+    vertical: ai_startup
+
+  - company: "Vintage"
+    ats: pinpoint
+    slug: "vintage"
+    vertical: ai_startup
+
+  - company: "Xantura"
+    ats: pinpoint
+    slug: "xantura"
+    vertical: ai_startup
+
+  - company: "Xeneta"
+    ats: pinpoint
+    slug: "xeneta"
+    vertical: ai_startup
+
+  - company: "Youlend"
+    ats: pinpoint
+    slug: "youlend"
+    vertical: ai_startup
+
+  # --- Deep Single-ATS Harvest: smartrecruiters (+65) ---
+  - company: "360WORK"
+    ats: smartrecruiters
+    slug: "360WORK"
+    vertical: ai_startup
+
+  - company: "ABOUT YOU SE & Co. KG"
+    ats: smartrecruiters
+    slug: "ABOUTYOUGmbH"
+    vertical: ai_startup
+
+  - company: "Anglo American / De Beers Group"
+    ats: smartrecruiters
+    slug: "AngloAmericanDeBeersGroup"
+    vertical: ai_startup
+
+  - company: "Anton Paar"
+    ats: smartrecruiters
+    slug: "AntonPaar1"
+    vertical: ai_startup
+
+  - company: "bet365"
+    ats: smartrecruiters
+    slug: "Bet3651"
+    vertical: ai_startup
+
+  - company: "BlueOptima"
+    ats: smartrecruiters
+    slug: "BlueOptima"
+    vertical: ai_startup
+
+  - company: "Bristol Labs"
+    ats: smartrecruiters
+    slug: "BristolLabs"
+    vertical: ai_startup
+
+  - company: "Cielo"
+    ats: smartrecruiters
+    slug: "Cielo2"
+    vertical: ai_startup
+
+  - company: "Clover Health and Homecare"
+    ats: smartrecruiters
+    slug: "CloverHealthAndHomecare"
+    vertical: ai_startup
+
+  - company: "Contechs Consulting Limited"
+    ats: smartrecruiters
+    slug: "ContechsConsultingLimited"
+    vertical: ai_startup
+
+  - company: "Crown Agents Bank"
+    ats: smartrecruiters
+    slug: "CrownAgentsBank"
+    vertical: ai_startup
+
+  - company: "Culina Group"
+    ats: smartrecruiters
+    slug: "CulinaGroup1"
+    vertical: ai_startup
+
+  - company: "Difrent"
+    ats: smartrecruiters
+    slug: "Difrent"
+    vertical: ai_startup
+
+  - company: "EDF UK"
+    ats: smartrecruiters
+    slug: "EDF-UK"
+    vertical: ai_startup
+
+  - company: "Emerging Technology Ltd"
+    ats: smartrecruiters
+    slug: "EmergingTechnologyLtd"
+    vertical: ai_startup
+
+  - company: "Experian"
+    ats: smartrecruiters
+    slug: "Experian"
+    vertical: ai_startup
+
+  - company: "Fareshare"
+    ats: smartrecruiters
+    slug: "Fareshare"
+    vertical: ai_startup
+
+  - company: "Fintricity"
+    ats: smartrecruiters
+    slug: "Fintricity"
+    vertical: ai_startup
+
+  - company: "Freshworks"
+    ats: smartrecruiters
+    slug: "Freshworks"
+    vertical: ai_startup
+
+  - company: "GBV Ltd"
+    ats: smartrecruiters
+    slug: "GBVLtd"
+    vertical: ai_startup
+
+  - company: "georgebudd.co"
+    ats: smartrecruiters
+    slug: "Georgebuddco"
+    vertical: ai_startup
+
+  - company: "Harley Therapy"
+    ats: smartrecruiters
+    slug: "HarleyTherapy"
+    vertical: ai_startup
+
+  - company: "Integral Powertrain Limited"
+    ats: smartrecruiters
+    slug: "IntegralPowertrainLimited"
+    vertical: ai_startup
+
+  - company: "John Snow Labs"
+    ats: smartrecruiters
+    slug: "JohnSnowLabs"
+    vertical: ai_startup
+
+  - company: "LinkedIn"
+    ats: smartrecruiters
+    slug: "LinkedIn3"
+    vertical: ai_startup
+
+  - company: "Lyst"
+    ats: smartrecruiters
+    slug: "Lyst"
+    vertical: ai_startup
+
+  - company: "Makro Scientific"
+    ats: smartrecruiters
+    slug: "MakroScientific2"
+    vertical: ai_startup
+
+  - company: "Match Digital"
+    ats: smartrecruiters
+    slug: "MatchDigital"
+    vertical: ai_startup
+
+  - company: "Mattel"
+    ats: smartrecruiters
+    slug: "MattelInc"
+    vertical: ai_startup
+
+  - company: "MedShr"
+    ats: smartrecruiters
+    slug: "MedShr"
+    vertical: ai_startup
+
+  - company: "MUFG Investor Services"
+    ats: smartrecruiters
+    slug: "MUFGInvestorServices"
+    vertical: ai_startup
+
+  - company: "NAVANTIA UK"
+    ats: smartrecruiters
+    slug: "NAVANTIAUK"
+    vertical: ai_startup
+
+  - company: "NECSWS"
+    ats: smartrecruiters
+    slug: "NECSWS"
+    vertical: ai_startup
+
+  - company: "ONDA"
+    ats: smartrecruiters
+    slug: "ONDA"
+    vertical: ai_startup
+
+  - company: "ProMedia Group"
+    ats: smartrecruiters
+    slug: "ProMediaGroup"
+    vertical: ai_startup
+
+  - company: "Quadient"
+    ats: smartrecruiters
+    slug: "quadient1"
+    vertical: ai_startup
+
+  - company: "Ray Associates"
+    ats: smartrecruiters
+    slug: "RayAssociates1"
+    vertical: ai_startup
+
+  - company: "SaR Consultancy"
+    ats: smartrecruiters
+    slug: "SaRConsultancy"
+    vertical: ai_startup
+
+  - company: "ServiceNow"
+    ats: smartrecruiters
+    slug: "ServiceNow"
+    vertical: ai_startup
+
+  - company: "Sigma Software"
+    ats: smartrecruiters
+    slug: "SigmaSoftware2"
+    vertical: ai_startup
+
+  - company: "Six Degrees Group"
+    ats: smartrecruiters
+    slug: "SixDegreesGroup"
+    vertical: ai_startup
+
+  - company: "Stannah"
+    ats: smartrecruiters
+    slug: "Stannah1"
+    vertical: ai_startup
+
+  - company: "STOW Group"
+    ats: smartrecruiters
+    slug: "StowGroup"
+    vertical: ai_startup
+
+  - company: "Swisslog UK Ltd"
+    ats: smartrecruiters
+    slug: "SwisslogUKLtd"
+    vertical: ai_startup
+
+  - company: "Swissquote"
+    ats: smartrecruiters
+    slug: "Swissquote"
+    vertical: ai_startup
+
+  - company: "SYNTEGON"
+    ats: smartrecruiters
+    slug: "SYNTEGON"
+    vertical: ai_startup
+
+  - company: "Teampro Logistics LLC"
+    ats: smartrecruiters
+    slug: "TeamproLogisticsLLC"
+    vertical: ai_startup
+
+  - company: "Tessenderlo Group"
+    ats: smartrecruiters
+    slug: "TessenderloGroup"
+    vertical: ai_startup
+
+  - company: "The AA"
+    ats: smartrecruiters
+    slug: "TheAA1"
+    vertical: ai_startup
+
+  - company: "Thompson Alexander Limited"
+    ats: smartrecruiters
+    slug: "ThompsonAlexanderLimited"
+    vertical: ai_startup
+
+  - company: "Titian Software Ltd"
+    ats: smartrecruiters
+    slug: "TitianSoftwareLtd"
+    vertical: ai_startup
+
+  - company: "Turner & Townsend"
+    ats: smartrecruiters
+    slug: "TurnerTownsend"
+    vertical: ai_startup
+
+  - company: "Turnitin, LLC"
+    ats: smartrecruiters
+    slug: "TurnitinLLC"
+    vertical: ai_startup
+
+  - company: "University of the West of England"
+    ats: smartrecruiters
+    slug: "UniversityOfTheWestOfEngland"
+    vertical: ai_startup
+
+  - company: "Version 1"
+    ats: smartrecruiters
+    slug: "Version1"
+    vertical: ai_startup
+
+  - company: "Vitol"
+    ats: smartrecruiters
+    slug: "Vitol"
+    vertical: ai_startup
+
+  - company: "zooplus SE"
+    ats: smartrecruiters
+    slug: "ZooplusSE"
+    vertical: ai_startup
+
+  # --- Deep Single-ATS Harvest: teamtailor (+47) ---
+  - company: "Applied Computing"
+    ats: teamtailor
+    slug: "appliedcomputing"
+    vertical: ai_startup
+
+  - company: "Apprentify Group"
+    ats: teamtailor
+    slug: "apprentifygroup"
+    vertical: ai_startup
+
+  - company: "Atomos"
+    ats: teamtailor
+    slug: "atomoswealth"
+    vertical: ai_startup
+
+  - company: "B3 Consulting Poland"
+    ats: teamtailor
+    slug: "b3consultingpoland"
+    vertical: ai_startup
+
+  - company: "Bloq.it"
+    ats: teamtailor
+    slug: "bloqit"
+    vertical: ai_startup
+
+  - company: "CameraMatics"
+    ats: teamtailor
+    slug: "cameramatics-1639649453"
+    vertical: ai_startup
+
+  - company: "Chapter 2"
+    ats: teamtailor
+    slug: "chapter2"
+    vertical: ai_startup
+
+  - company: "Deezer"
+    ats: teamtailor
+    slug: "deezer"
+    vertical: ai_startup
+
+  - company: "Dolead"
+    ats: teamtailor
+    slug: "dolead"
+    vertical: ai_startup
+
+  - company: "Editec"
+    ats: teamtailor
+    slug: "editecsal"
+    vertical: ai_startup
+
+  - company: "Elavate"
+    ats: teamtailor
+    slug: "elavate"
+    vertical: ai_startup
+
+  - company: "ELSA"
+    ats: teamtailor
+    slug: "elsa"
+    vertical: ai_startup
+
+  - company: "FlightStory"
+    ats: teamtailor
+    slug: "flightstory"
+    vertical: ai_startup
+
+  - company: "Fortaegis Technologies"
+    ats: teamtailor
+    slug: "fortaegis"
+    vertical: ai_startup
+
+  - company: "Hill Group UK"
+    ats: teamtailor
+    slug: "hillgroupuk"
+    vertical: ai_startup
+
+  - company: "Hollis"
+    ats: teamtailor
+    slug: "hollis"
+    vertical: ai_startup
+
+  - company: "Hometree Group"
+    ats: teamtailor
+    slug: "hometree-1690194722"
+    vertical: ai_startup
+
+  - company: "Inforcer"
+    ats: teamtailor
+    slug: "inforcer"
+    vertical: ai_startup
+
+  - company: "IQM Quantum Computers"
+    ats: teamtailor
+    slug: "iqm"
+    vertical: ai_startup
+
+  - company: "It's Nice That"
+    ats: teamtailor
+    slug: "itsnicethat"
+    vertical: ai_startup
+
+  - company: "KOMPAN"
+    ats: teamtailor
+    slug: "kompan"
+    vertical: ai_startup
+
+  - company: "Linaker"
+    ats: teamtailor
+    slug: "linaker-1682670281"
+    vertical: ai_startup
+
+  - company: "LRG"
+    ats: teamtailor
+    slug: "lrgcareers"
+    vertical: ai_startup
+
+  - company: "Luminor Group"
+    ats: teamtailor
+    slug: "luminorbank"
+    vertical: ai_startup
+
+  - company: "Nofence"
+    ats: teamtailor
+    slug: "nofence"
+    vertical: ai_startup
+
+  - company: "Paysend"
+    ats: teamtailor
+    slug: "paysend"
+    vertical: ai_startup
+
+  - company: "PensionBee"
+    ats: teamtailor
+    slug: "pensionbeelimited-1750950714"
+    vertical: ai_startup
+
+  - company: "Praktika"
+    ats: teamtailor
+    slug: "praktika"
+    vertical: ai_startup
+
+  - company: "Procentia"
+    ats: teamtailor
+    slug: "procentia"
+    vertical: ai_startup
+
+  - company: "Puzzel"
+    ats: teamtailor
+    slug: "puzzel"
+    vertical: ai_startup
+
+  - company: "QuTwo"
+    ats: teamtailor
+    slug: "qutwo"
+    vertical: ai_startup
+
+  - company: "Scissero"
+    ats: teamtailor
+    slug: "scissero"
+    vertical: ai_startup
+
+  - company: "Sinclair"
+    ats: teamtailor
+    slug: "sinclair"
+    vertical: ai_startup
+
+  - company: "Skybound Wealth Management"
+    ats: teamtailor
+    slug: "skyboundwealthmanagement"
+    vertical: ai_startup
+
+  - company: "team.blue UK"
+    ats: teamtailor
+    slug: "teamblueuk"
+    vertical: ai_startup
+
+  - company: "The MISSION Group"
+    ats: teamtailor
+    slug: "themissiongroup"
+    vertical: ai_startup
+
+  - company: "TLC Worldwide"
+    ats: teamtailor
+    slug: "tlcworldwide"
+    vertical: ai_startup
+
+  - company: "TOTEME"
+    ats: teamtailor
+    slug: "toteme"
+    vertical: ai_startup
+
+  - company: "TradingView"
+    ats: teamtailor
+    slug: "tradingview"
+    vertical: ai_startup
+
+  - company: "Unleash"
+    ats: teamtailor
+    slug: "unleash-amby"
+    vertical: ai_startup
+
+  - company: "Virtasant"
+    ats: teamtailor
+    slug: "virtasant"
+    vertical: ai_startup
+
+  - company: "Zero Point Motion"
+    ats: teamtailor
+    slug: "zeropointmotion"
+    vertical: ai_startup
+
+  - company: "Zuno Tech Group"
+    ats: teamtailor
+    slug: "zunogroup"
+    vertical: ai_startup
+
+  # --- Deep Single-ATS Harvest: lever (+25) ---
+  - company: "Brillio 2"
+    ats: lever
+    slug: "brillio-2"
+    vertical: ai_startup
+
+  - company: "Capital"
+    ats: lever
+    slug: "capital"
+    vertical: ai_startup
+
+  - company: "Cesiumastro"
+    ats: lever
+    slug: "CesiumAstro"
+    vertical: ai_startup
+
+  - company: "Controlai"
+    ats: lever
+    slug: "eu:controlai"
+    vertical: ai_startup
+
+  - company: "Coretechsecurity"
+    ats: lever
+    slug: "eu:coretechsecurity"
+    vertical: ai_startup
+
+  - company: "Coupa"
+    ats: lever
+    slug: "coupa"
+    vertical: ai_startup
+
+  - company: "Farfetch"
+    ats: lever
+    slug: "farfetch"
+    vertical: ai_startup
+
+  - company: "Hypersonica Prod"
+    ats: lever
+    slug: "hypersonica-prod"
+    vertical: ai_startup
+
+  - company: "Keyloop"
+    ats: lever
+    slug: "keyloop"
+    vertical: ai_startup
+
+  - company: "Lalamove"
+    ats: lever
+    slug: "lalamove"
+    vertical: ai_startup
+
+  - company: "Legend"
+    ats: lever
+    slug: "Legend"
+    vertical: ai_startup
+
+  - company: "Lingarogroup"
+    ats: lever
+    slug: "lingarogroup"
+    vertical: ai_startup
+
+  - company: "Matchgroup"
+    ats: lever
+    slug: "matchgroup"
+    vertical: ai_startup
+
+  - company: "Mendix"
+    ats: lever
+    slug: "mendix"
+    vertical: ai_startup
+
+  - company: "Nium"
+    ats: lever
+    slug: "nium"
+    vertical: ai_startup
+
+  - company: "Pattern"
+    ats: lever
+    slug: "pattern"
+    vertical: ai_startup
+
+  - company: "Seb"
+    ats: lever
+    slug: "eu:seb"
+    vertical: ai_startup
+
+  - company: "Supercharge"
+    ats: lever
+    slug: "eu:supercharge"
+    vertical: ai_startup
+
+  - company: "Tryjeeves"
+    ats: lever
+    slug: "tryjeeves"
+    vertical: ai_startup
+
+  - company: "Unzer"
+    ats: lever
+    slug: "eu:unzer"
+    vertical: ai_startup
+
+  - company: "Weloglobal"
+    ats: lever
+    slug: "weloglobal"
+    vertical: ai_startup
+
+  - company: "Westernacher"
+    ats: lever
+    slug: "eu:westernacher"
+    vertical: ai_startup
+
+  - company: "Wintermute Trading"
+    ats: lever
+    slug: "wintermute-trading"
+    vertical: ai_startup
+
+  - company: "Xtb"
+    ats: lever
+    slug: "eu:xtb"
+    vertical: ai_startup
+
+  - company: "Zerorisc"
+    ats: lever
+    slug: "zerorisc"
     vertical: ai_startup
 
