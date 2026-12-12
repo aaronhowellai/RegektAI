@@ -47,3 +47,39 @@ def test_boards_registry_has_no_duplicate_sources() -> None:
             dupes.append(key)
         seen.add(key)
     assert not dupes, f"Duplicate sources in config/boards.yaml: {dupes}"
+
+
+def test_gcp_deploy_drain_cron_matches_min_email_spacing() -> None:
+    """Prevent Cloud Scheduler overflow drain cadence from drifting from min_email_spacing_hours."""
+    cfg = load_config("config/regektai.example.yaml")
+    deploy_sh = Path("deploy/gcp_deploy.sh").read_text(encoding="utf-8")
+    m = re.search(r'^DRAIN_CRON="([^"]+)"', deploy_sh, flags=re.MULTILINE)
+    assert m is not None, "DRAIN_CRON= not found in deploy/gcp_deploy.sh"
+    step_match = re.search(r"\*/(\d+)", m.group(1))
+    assert step_match is not None, f"Expected hourly step cron in DRAIN_CRON, got {m.group(1)!r}"
+    assert float(step_match.group(1)) == cfg.filtering.min_email_spacing_hours
+
+
+def test_state_store_implementations_share_exact_signatures() -> None:
+    """Ensure SQLiteStateStore and FirestoreStateStore implement identical StateStore method signatures."""
+    import inspect
+    from regektai.firestore_store import FirestoreStateStore
+    from regektai.store import SQLiteStateStore, StateStore
+
+    methods = (
+        "is_company_applied",
+        "mark_company_applied",
+        "is_job_seen",
+        "record_seen_job",
+        "count_sent_on_day",
+        "enqueue_overflow_job",
+        "list_pending_overflow",
+        "mark_overflow_sent",
+        "get_last_digest_sent_at",
+        "record_digest_sent_at",
+    )
+    for name in methods:
+        s_base = str(inspect.signature(getattr(StateStore, name)))
+        s_sql = str(inspect.signature(getattr(SQLiteStateStore, name)))
+        s_fs = str(inspect.signature(getattr(FirestoreStateStore, name)))
+        assert s_base == s_sql == s_fs, f"Signature mismatch on {name}: base={s_base} sql={s_sql} fs={s_fs}"

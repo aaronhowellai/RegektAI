@@ -68,11 +68,21 @@ class FirestoreStateStore(StateStore):
             merge=True,
         )
 
+    @staticmethod
+    def _where_eq(col: Any, field: str, value: Any) -> Any:
+        """Apply equality filter using FieldFilter (avoids Firestore UserWarning) with mock-client fallback."""
+        try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+
+            return col.where(filter=FieldFilter(field, "==", value))
+        except (ImportError, TypeError):
+            return col.where(field, "==", value)
+
     def is_job_seen(self, fingerprint: str, url: str) -> bool:
         if self._seen_col.document(fingerprint).get().exists:
             return True
         if url:
-            matches = list(self._seen_col.where("url", "==", url.strip()).limit(1).stream())
+            matches = list(self._where_eq(self._seen_col, "url", url.strip()).limit(1).stream())
             return bool(matches)
         return False
 
@@ -104,8 +114,9 @@ class FirestoreStateStore(StateStore):
         )
 
     def count_sent_on_day(self, day_uk: str) -> int:
-        docs = self._seen_col.where("sent_in_email", "==", True).where("sent_day_uk", "==", day_uk).stream()
-        return sum(1 for _ in docs)
+        q = self._where_eq(self._seen_col, "sent_in_email", True)
+        q = self._where_eq(q, "sent_day_uk", day_uk)
+        return sum(1 for _ in q.stream())
 
     def enqueue_overflow_job(self, fingerprint: str, payload: dict[str, Any]) -> None:
         doc_ref = self._overflow_col.document(fingerprint)
@@ -119,7 +130,7 @@ class FirestoreStateStore(StateStore):
         doc_ref.set(data, merge=True)
 
     def list_pending_overflow(self, limit: int = 10) -> list[dict[str, Any]]:
-        docs = self._overflow_col.where("status", "==", "pending").stream()
+        docs = self._where_eq(self._overflow_col, "status", "pending").stream()
         items = [d.to_dict() for d in docs]
         items.sort(key=lambda x: (-float(x.get("adjusted_score", 0.0)), str(x.get("queued_at_utc", ""))))
         return items[:limit]

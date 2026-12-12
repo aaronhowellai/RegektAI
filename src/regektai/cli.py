@@ -106,7 +106,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     already_sent = store.count_sent_on_day(day_uk)
     slot_cap = cfg.filtering.compute_slot_cap(args.slot, already_sent)
 
-    # Demo Stage 0 triage in --dry-run mode
+    # Stage 0: Fail-safe Gmail auto-triage & applied_companies sync (live) or demo (--dry-run)
     critical_alerts = []
     routine_count = 0
     if args.dry_run:
@@ -121,6 +121,30 @@ def cmd_run(args: argparse.Namespace) -> int:
                 critical_alerts.append(act.model_dump())
             elif act.mark_as_read:
                 routine_count += 1
+    elif cfg.gmail_triage.enabled and args.send_live:
+        try:
+            gmail_triage_client = GmailClient()
+            recent_msgs = gmail_triage_client.search_messages(query="newer_than:2d", max_results=30)
+            synced_cos = 0
+            for msg in recent_msgs:
+                res = heuristic_classify_email(
+                    msg.message_id, msg.sender, msg.subject, msg.body_text or msg.snippet
+                )
+                act = decide_triage_action(res, cfg.gmail_triage)
+                gmail_triage_client.apply_triage_action(act, dry_run=False)
+                if act.sync_to_applied_companies and act.company_name:
+                    store.mark_company_applied(act.company_name, source="gmail_triage")
+                    synced_cos += 1
+                if act.star_message:
+                    critical_alerts.append(act.model_dump())
+                elif act.mark_as_read:
+                    routine_count += 1
+            print(
+                f"Stage 0 Triage (LIVE): scanned {len(recent_msgs)} msg(s) | "
+                f"routine={routine_count} | critical={len(critical_alerts)} | applied_synced={synced_cos}"
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[STAGE 0 TRIAGE SKIPPED - FAIL-SAFE] {exc}")
 
     matches: list[DigestMatchItem] = []
     skips: list[DigestSkipItem] = []

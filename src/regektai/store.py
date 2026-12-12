@@ -46,10 +46,10 @@ class StateStore(ABC):
         url: str,
         company: str,
         title: str,
-        score: float,
+        adjusted_score: float,
         verdict: str,
-        sent_in_digest: bool,
-        day_uk: str,
+        sent_in_email: bool,
+        sent_day_uk: str,
     ) -> None: ...
 
     @abstractmethod
@@ -161,10 +161,10 @@ class SQLiteStateStore(StateStore):
         url: str,
         company: str,
         title: str,
-        score: float,
+        adjusted_score: float,
         verdict: str,
-        sent_in_digest: bool,
-        day_uk: str,
+        sent_in_email: bool,
+        sent_day_uk: str,
     ) -> None:
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
@@ -174,7 +174,7 @@ class SQLiteStateStore(StateStore):
                 (fingerprint, url, company, title, score, verdict, sent_in_digest, day_uk, seen_at_utc)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (fingerprint, url.strip(), company, title, score, verdict, int(sent_in_digest), day_uk, now),
+                (fingerprint, url.strip(), company, title, adjusted_score, verdict, int(sent_in_email), sent_day_uk, now),
             )
 
     def count_sent_on_day(self, day_uk: str) -> int:
