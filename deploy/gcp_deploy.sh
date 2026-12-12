@@ -77,8 +77,8 @@ gcloud run jobs deploy "${JOB_NAME}" \
   --region="${REGION}" \
   --project="${PROJECT_ID}" \
   --service-account="${SA_EMAIL}" \
-  --memory=1Gi \
-  --cpu=1 \
+  --memory=2Gi \
+  --cpu=2 \
   --task-timeout=15m \
   --max-retries=1 \
   --set-env-vars="${ENV_VARS}" \

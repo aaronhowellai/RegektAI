@@ -913,7 +913,7 @@ def crawl_boards(
     enabled_verticals: list[str],
     profile: CandidateProfile,
     allowed_locations: list[str],
-    max_workers: int = 16,
+    max_workers: int = 64,
 ) -> tuple[list[RawATSJob], list[str]]:
     """Concurrently crawl enabled ATS boards and return UK-filtered engineering roles + non-fatal errors."""
     active_boards = [b for b in boards if b.vertical in enabled_verticals]

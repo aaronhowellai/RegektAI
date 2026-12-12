@@ -241,7 +241,7 @@ def test_apple_html_digest_and_empty_state() -> None:
 def test_example_config_loads_cleanly() -> None:
     cfg = load_config("config/regektai.example.yaml")
     assert cfg.filtering.min_score_threshold == 70.0
-    assert cfg.llm_verifier.max_llm_candidates_per_run == 50
+    assert cfg.llm_verifier.max_llm_candidates_per_run == 500
     assert 1 < cfg.filtering.daily_cap < 40
 
 

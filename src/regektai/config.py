@@ -99,7 +99,7 @@ class LLMVerifierConfig(BaseModel):
     backup_circuit_breaker_threshold: int = Field(default=2, ge=1, le=10)
     enable_agent_audit: bool = True
     min_raw_score_for_llm: float = Field(default=50.0, ge=0.0, le=100.0)
-    max_llm_candidates_per_run: int = Field(default=50, ge=5, le=200)
+    max_llm_candidates_per_run: int = Field(default=500, ge=5, le=2000)
     gcp_project: str | None = None
     gcp_location: str = "global"
 

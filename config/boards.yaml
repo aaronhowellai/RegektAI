@@ -1465,3 +1465,1147 @@ boards:
     ats: google_jobs
     slug: "uk-google-jobs"
     vertical: ai_startup
+
+
+  # --- Mass-Verified UK/EMEA Tech Boards (HN + GitHub + crt.sh + UK/EU Seeds) ---
+  - company: "Horizon3ai"
+    ats: ashby
+    slug: "horizon3ai"
+    vertical: ai_startup
+
+  - company: "Sezzle"
+    ats: greenhouse
+    slug: "sezzle"
+    vertical: ai_startup
+
+  - company: "Quberesearchandtechnologies"
+    ats: greenhouse
+    slug: "quberesearchandtechnologies"
+    vertical: ai_startup
+
+  - company: "Affirm"
+    ats: greenhouse
+    slug: "affirm"
+    vertical: ai_startup
+
+  - company: "Cambridgeconsultantslimited"
+    ats: greenhouse
+    slug: "cambridgeconsultantslimited"
+    vertical: ai_startup
+
+  - company: "Shield"
+    ats: ashby
+    slug: "shield"
+    vertical: ai_startup
+
+  - company: "Andurilindustries"
+    ats: greenhouse
+    slug: "andurilindustries"
+    vertical: ai_startup
+
+  - company: "Langanengineeringandenvironmentalservicesllc"
+    ats: greenhouse
+    slug: "langanengineeringandenvironmentalservicesllc"
+    vertical: ai_startup
+
+  - company: "Kaluza"
+    ats: ashby
+    slug: "kaluza"
+    vertical: ai_startup
+
+  - company: "Voyagertechnologiesinc"
+    ats: greenhouse
+    slug: "voyagertechnologiesinc"
+    vertical: ai_startup
+
+  - company: "Matx"
+    ats: ashby
+    slug: "matx"
+    vertical: ai_startup
+
+  - company: "Ttp1"
+    ats: smartrecruiters
+    slug: "ttp1"
+    vertical: ai_startup
+
+  - company: "Addepar1"
+    ats: greenhouse
+    slug: "addepar1"
+    vertical: ai_startup
+
+  - company: "Encord"
+    ats: ashby
+    slug: "encord"
+    vertical: ai_startup
+
+  - company: "Axon"
+    ats: greenhouse
+    slug: "axon"
+    vertical: ai_startup
+
+  - company: "Purestorage"
+    ats: greenhouse
+    slug: "purestorage"
+    vertical: ai_startup
+
+  - company: "Skydio"
+    ats: ashby
+    slug: "skydio"
+    vertical: ai_startup
+
+  - company: "Ziprecruiter"
+    ats: greenhouse
+    slug: "ziprecruiter"
+    vertical: ai_startup
+
+  - company: "Applied"
+    ats: ashby
+    slug: "applied"
+    vertical: ai_startup
+
+  - company: "Fractile"
+    ats: ashby
+    slug: "fractile"
+    vertical: ai_startup
+
+  - company: "Pointclickcare"
+    ats: lever
+    slug: "pointclickcare"
+    vertical: ai_startup
+
+  - company: "Applaudostudios"
+    ats: smartrecruiters
+    slug: "applaudostudios"
+    vertical: ai_startup
+
+  - company: "Assystem"
+    ats: smartrecruiters
+    slug: "assystem"
+    vertical: ai_startup
+
+  - company: "Reliable Robotics"
+    ats: ashby
+    slug: "reliable-robotics"
+    vertical: ai_startup
+
+  - company: "Mirantis"
+    ats: smartrecruiters
+    slug: "mirantis"
+    vertical: ai_startup
+
+  - company: "Netcompany1"
+    ats: smartrecruiters
+    slug: "netcompany1"
+    vertical: ai_startup
+
+  - company: "Nice"
+    ats: greenhouse
+    slug: "nice"
+    vertical: ai_startup
+
+  - company: "Ajbell1"
+    ats: smartrecruiters
+    slug: "ajbell1"
+    vertical: ai_startup
+
+  - company: "Commonai"
+    ats: workable
+    slug: "commonai"
+    vertical: ai_startup
+
+  - company: "Ashby"
+    ats: ashby
+    slug: "ashby"
+    vertical: ai_startup
+
+  - company: "Helsing"
+    ats: ashby
+    slug: "helsing"
+    vertical: ai_startup
+
+  - company: "Pathward"
+    ats: greenhouse
+    slug: "pathward"
+    vertical: ai_startup
+
+  - company: "Veeva"
+    ats: lever
+    slug: "veeva"
+    vertical: ai_startup
+
+  - company: "Telus Digital"
+    ats: ashby
+    slug: "telus-digital"
+    vertical: ai_startup
+
+  - company: "Chaosindustries"
+    ats: greenhouse
+    slug: "chaosindustries"
+    vertical: ai_startup
+
+  - company: "Dvtrading"
+    ats: greenhouse
+    slug: "dvtrading"
+    vertical: ai_startup
+
+  - company: "Podium81"
+    ats: greenhouse
+    slug: "podium81"
+    vertical: ai_startup
+
+  - company: "Stackav"
+    ats: greenhouse
+    slug: "stackav"
+    vertical: ai_startup
+
+  - company: "Rai"
+    ats: lever
+    slug: "rai"
+    vertical: ai_startup
+
+  - company: "Dataintellect"
+    ats: smartrecruiters
+    slug: "dataintellect"
+    vertical: ai_startup
+
+  - company: "Gcore"
+    ats: smartrecruiters
+    slug: "gcore"
+    vertical: ai_startup
+
+  - company: "Muonspace"
+    ats: greenhouse
+    slug: "muonspace"
+    vertical: ai_startup
+
+  - company: "Tripadvisor"
+    ats: greenhouse
+    slug: "tripadvisor"
+    vertical: ai_startup
+
+  - company: "Woven By Toyota"
+    ats: lever
+    slug: "woven-by-toyota"
+    vertical: ai_startup
+
+  - company: "Socotecukireland"
+    ats: smartrecruiters
+    slug: "socotecukireland"
+    vertical: ai_startup
+
+  - company: "Swarmaero"
+    ats: ashby
+    slug: "swarmaero"
+    vertical: ai_startup
+
+  - company: "Connectwise"
+    ats: greenhouse
+    slug: "connectwise"
+    vertical: ai_startup
+
+  - company: "Point72"
+    ats: greenhouse
+    slug: "point72"
+    vertical: ai_startup
+
+  - company: "Sparksoftcorporation"
+    ats: greenhouse
+    slug: "sparksoftcorporation"
+    vertical: ai_startup
+
+  - company: "Tanium"
+    ats: greenhouse
+    slug: "tanium"
+    vertical: ai_startup
+
+  - company: "Acumatica"
+    ats: smartrecruiters
+    slug: "acumatica"
+    vertical: ai_startup
+
+  - company: "Ariesglobal"
+    ats: ashby
+    slug: "ariesglobal"
+    vertical: ai_startup
+
+  - company: "Fanvue Com"
+    ats: ashby
+    slug: "fanvue.com"
+    vertical: ai_startup
+
+  - company: "Keyrock"
+    ats: ashby
+    slug: "keyrock"
+    vertical: ai_startup
+
+  - company: "Dept"
+    ats: greenhouse
+    slug: "dept"
+    vertical: ai_startup
+
+  - company: "Earlycareers Px"
+    ats: greenhouse
+    slug: "earlycareers-px"
+    vertical: ai_startup
+
+  - company: "Isam"
+    ats: greenhouse
+    slug: "isam"
+    vertical: ai_startup
+
+  - company: "Opensesame"
+    ats: greenhouse
+    slug: "opensesame"
+    vertical: ai_startup
+
+  - company: "Verkada"
+    ats: greenhouse
+    slug: "verkada"
+    vertical: ai_startup
+
+  - company: "Quantinuum"
+    ats: lever
+    slug: "eu:quantinuum"
+    vertical: ai_startup
+
+  - company: "Intropic"
+    ats: lever
+    slug: "intropic"
+    vertical: ai_startup
+
+  - company: "Mytos"
+    ats: lever
+    slug: "mytos"
+    vertical: ai_startup
+
+  - company: "Crusoe"
+    ats: ashby
+    slug: "crusoe"
+    vertical: ai_startup
+
+  - company: "Hopper"
+    ats: ashby
+    slug: "hopper"
+    vertical: ai_startup
+
+  - company: "Neara"
+    ats: ashby
+    slug: "neara"
+    vertical: ai_startup
+
+  - company: "Starfish Space Inc"
+    ats: ashby
+    slug: "starfish-space-inc"
+    vertical: ai_startup
+
+  - company: "Talkiatry"
+    ats: ashby
+    slug: "talkiatry"
+    vertical: ai_startup
+
+  - company: "Talos Trading"
+    ats: ashby
+    slug: "talos-trading"
+    vertical: ai_startup
+
+  - company: "Eqtcorporation"
+    ats: greenhouse
+    slug: "eqtcorporation"
+    vertical: ai_startup
+
+  - company: "Getbuilt"
+    ats: greenhouse
+    slug: "getbuilt"
+    vertical: ai_startup
+
+  - company: "Schonfeld"
+    ats: greenhouse
+    slug: "schonfeld"
+    vertical: ai_startup
+
+  - company: "Sharkninjaoperatingllc"
+    ats: greenhouse
+    slug: "sharkninjaoperatingllc"
+    vertical: ai_startup
+
+  - company: "Waymo"
+    ats: greenhouse
+    slug: "waymo"
+    vertical: ai_startup
+
+  - company: "Winton"
+    ats: greenhouse
+    slug: "winton"
+    vertical: ai_startup
+
+  - company: "Masterborn 2"
+    ats: lever
+    slug: "masterborn-2"
+    vertical: ai_startup
+
+  - company: "Paconsulting"
+    ats: smartrecruiters
+    slug: "paconsulting"
+    vertical: ai_startup
+
+  - company: "Playtech"
+    ats: smartrecruiters
+    slug: "playtech"
+    vertical: ai_startup
+
+  - company: "Tieto2"
+    ats: smartrecruiters
+    slug: "tieto2"
+    vertical: ai_startup
+
+  - company: "Orbital"
+    ats: ashby
+    slug: "orbital"
+    vertical: ai_startup
+
+  - company: "Parasail"
+    ats: ashby
+    slug: "parasail"
+    vertical: ai_startup
+
+  - company: "Quantcast"
+    ats: ashby
+    slug: "quantcast"
+    vertical: ai_startup
+
+  - company: "Realmalliance"
+    ats: ashby
+    slug: "realmalliance"
+    vertical: ai_startup
+
+  - company: "Scout Ai"
+    ats: ashby
+    slug: "scout-ai"
+    vertical: ai_startup
+
+  - company: "Brave"
+    ats: greenhouse
+    slug: "brave"
+    vertical: ai_startup
+
+  - company: "Canonical"
+    ats: greenhouse
+    slug: "canonical"
+    vertical: ai_startup
+
+  - company: "Engelhart"
+    ats: greenhouse
+    slug: "engelhart"
+    vertical: ai_startup
+
+  - company: "Galaxydigitalservices"
+    ats: greenhouse
+    slug: "galaxydigitalservices"
+    vertical: ai_startup
+
+  - company: "Headlandstechnologiesllc"
+    ats: greenhouse
+    slug: "headlandstechnologiesllc"
+    vertical: ai_startup
+
+  - company: "Robinhood"
+    ats: greenhouse
+    slug: "robinhood"
+    vertical: ai_startup
+
+  - company: "Spacex"
+    ats: greenhouse
+    slug: "spacex"
+    vertical: ai_startup
+
+  - company: "Synack"
+    ats: greenhouse
+    slug: "synack"
+    vertical: ai_startup
+
+  - company: "Watershed"
+    ats: greenhouse
+    slug: "watershed"
+    vertical: ai_startup
+
+  - company: "Ekimetrics"
+    ats: lever
+    slug: "ekimetrics"
+    vertical: ai_startup
+
+  - company: "Musixmatch"
+    ats: lever
+    slug: "musixmatch"
+    vertical: ai_startup
+
+  - company: "Sonatype"
+    ats: lever
+    slug: "sonatype"
+    vertical: ai_startup
+
+  - company: "Xsolla"
+    ats: lever
+    slug: "xsolla"
+    vertical: ai_startup
+
+  - company: "Endava"
+    ats: smartrecruiters
+    slug: "endava"
+    vertical: ai_startup
+
+  - company: "Armadin"
+    ats: ashby
+    slug: "armadin"
+    vertical: ai_startup
+
+  - company: "Basecamp Research"
+    ats: ashby
+    slug: "basecamp-research"
+    vertical: ai_startup
+
+  - company: "Basis Research"
+    ats: ashby
+    slug: "basis-research"
+    vertical: ai_startup
+
+  - company: "Humaans"
+    ats: ashby
+    slug: "humaans"
+    vertical: ai_startup
+
+  - company: "Julius"
+    ats: ashby
+    slug: "julius"
+    vertical: ai_startup
+
+  - company: "Nory"
+    ats: ashby
+    slug: "nory"
+    vertical: ai_startup
+
+  - company: "Tavus"
+    ats: ashby
+    slug: "tavus"
+    vertical: ai_startup
+
+  - company: "Teza Technologies"
+    ats: ashby
+    slug: "teza-technologies"
+    vertical: ai_startup
+
+  - company: "Voodoo"
+    ats: ashby
+    slug: "voodoo"
+    vertical: ai_startup
+
+  - company: "Blenheimchalcot"
+    ats: greenhouse
+    slug: "blenheimchalcot"
+    vertical: ai_startup
+
+  - company: "Globalizationpartners"
+    ats: greenhouse
+    slug: "globalizationpartners"
+    vertical: ai_startup
+
+  - company: "Grvty"
+    ats: greenhouse
+    slug: "grvty"
+    vertical: ai_startup
+
+  - company: "Gusto"
+    ats: greenhouse
+    slug: "gusto"
+    vertical: ai_startup
+
+  - company: "Harborglobal"
+    ats: greenhouse
+    slug: "harborglobal"
+    vertical: ai_startup
+
+  - company: "Intersystems"
+    ats: greenhouse
+    slug: "intersystems"
+    vertical: ai_startup
+
+  - company: "Nasdaq"
+    ats: greenhouse
+    slug: "nasdaq"
+    vertical: ai_startup
+
+  - company: "Oneimaging"
+    ats: greenhouse
+    slug: "oneimaging"
+    vertical: ai_startup
+
+  - company: "Quantumspacellc"
+    ats: greenhouse
+    slug: "quantumspacellc"
+    vertical: ai_startup
+
+  - company: "Speechmatics"
+    ats: greenhouse
+    slug: "speechmatics"
+    vertical: ai_startup
+
+  - company: "Trace3"
+    ats: greenhouse
+    slug: "trace3"
+    vertical: ai_startup
+
+  - company: "Worldquant"
+    ats: greenhouse
+    slug: "worldquant"
+    vertical: ai_startup
+
+  - company: "Field Ai"
+    ats: lever
+    slug: "field-ai"
+    vertical: ai_startup
+
+  - company: "Magnetforensics"
+    ats: lever
+    slug: "magnetforensics"
+    vertical: ai_startup
+
+  - company: "Olo"
+    ats: lever
+    slug: "olo"
+    vertical: ai_startup
+
+  - company: "Zoox"
+    ats: lever
+    slug: "zoox"
+    vertical: ai_startup
+
+  - company: "Alten"
+    ats: smartrecruiters
+    slug: "alten"
+    vertical: ai_startup
+
+  - company: "Canadianbanknotecompany"
+    ats: smartrecruiters
+    slug: "canadianbanknotecompany"
+    vertical: ai_startup
+
+  - company: "Psicro"
+    ats: smartrecruiters
+    slug: "psicro"
+    vertical: ai_startup
+
+  - company: "Almedia"
+    ats: ashby
+    slug: "almedia"
+    vertical: ai_startup
+
+  - company: "Amplify"
+    ats: ashby
+    slug: "amplify"
+    vertical: ai_startup
+
+  - company: "Bayesianhealth"
+    ats: ashby
+    slug: "bayesianhealth"
+    vertical: ai_startup
+
+  - company: "Ben"
+    ats: ashby
+    slug: "ben"
+    vertical: ai_startup
+
+  - company: "Chalk"
+    ats: ashby
+    slug: "chalk"
+    vertical: ai_startup
+
+  - company: "Goodlord"
+    ats: ashby
+    slug: "goodlord"
+    vertical: ai_startup
+
+  - company: "Illumio"
+    ats: ashby
+    slug: "illumio"
+    vertical: ai_startup
+
+  - company: "Improbable"
+    ats: ashby
+    slug: "improbable"
+    vertical: ai_startup
+
+  - company: "Juro"
+    ats: ashby
+    slug: "juro"
+    vertical: ai_startup
+
+  - company: "Kira"
+    ats: ashby
+    slug: "kira"
+    vertical: ai_startup
+
+  - company: "Letly"
+    ats: ashby
+    slug: "letly"
+    vertical: ai_startup
+
+  - company: "Metaview"
+    ats: ashby
+    slug: "metaview"
+    vertical: ai_startup
+
+  - company: "Netholabs"
+    ats: ashby
+    slug: "netholabs"
+    vertical: ai_startup
+
+  - company: "Nexus Cognitive"
+    ats: ashby
+    slug: "nexus-cognitive"
+    vertical: ai_startup
+
+  - company: "Old Mission Capital"
+    ats: ashby
+    slug: "old-mission-capital"
+    vertical: ai_startup
+
+  - company: "Owkin"
+    ats: ashby
+    slug: "owkin"
+    vertical: ai_startup
+
+  - company: "Parallel"
+    ats: ashby
+    slug: "parallel"
+    vertical: ai_startup
+
+  - company: "Qumulo"
+    ats: ashby
+    slug: "qumulo"
+    vertical: ai_startup
+
+  - company: "Rivianvw Tech"
+    ats: ashby
+    slug: "rivianvw.tech"
+    vertical: ai_startup
+
+  - company: "Spruceid"
+    ats: ashby
+    slug: "spruceid"
+    vertical: ai_startup
+
+  - company: "Swan"
+    ats: ashby
+    slug: "swan"
+    vertical: ai_startup
+
+  - company: "Brandaddition"
+    ats: bamboohr
+    slug: "brandaddition"
+    vertical: ai_startup
+
+  - company: "Axontalentcommunity"
+    ats: greenhouse
+    slug: "axontalentcommunity"
+    vertical: ai_startup
+
+  - company: "Boxinc"
+    ats: greenhouse
+    slug: "boxinc"
+    vertical: ai_startup
+
+  - company: "Bybit"
+    ats: greenhouse
+    slug: "bybit"
+    vertical: ai_startup
+
+  - company: "Geniussports"
+    ats: greenhouse
+    slug: "geniussports"
+    vertical: ai_startup
+
+  - company: "Gofundme"
+    ats: greenhouse
+    slug: "gofundme"
+    vertical: ai_startup
+
+  - company: "Graphcore Early Careers"
+    ats: greenhouse
+    slug: "graphcore-early-careers"
+    vertical: ai_startup
+
+  - company: "Icapitalnetwork"
+    ats: greenhouse
+    slug: "icapitalnetwork"
+    vertical: ai_startup
+
+  - company: "Instalilyai"
+    ats: greenhouse
+    slug: "instalilyai"
+    vertical: ai_startup
+
+  - company: "Lattice"
+    ats: greenhouse
+    slug: "lattice"
+    vertical: ai_startup
+
+  - company: "Method"
+    ats: greenhouse
+    slug: "method"
+    vertical: ai_startup
+
+  - company: "Mwinternshipprogram"
+    ats: greenhouse
+    slug: "mwinternshipprogram"
+    vertical: ai_startup
+
+  - company: "Planetlabs"
+    ats: greenhouse
+    slug: "planetlabs"
+    vertical: ai_startup
+
+  - company: "Rectanglehealth"
+    ats: greenhouse
+    slug: "rectanglehealth"
+    vertical: ai_startup
+
+  - company: "Startree"
+    ats: greenhouse
+    slug: "startree"
+    vertical: ai_startup
+
+  - company: "Terrapowerllc"
+    ats: greenhouse
+    slug: "terrapowerllc"
+    vertical: ai_startup
+
+  - company: "Turing"
+    ats: greenhouse
+    slug: "turing"
+    vertical: ai_startup
+
+  - company: "Ultimagenomics"
+    ats: greenhouse
+    slug: "ultimagenomics"
+    vertical: ai_startup
+
+  - company: "Zyngacareers"
+    ats: greenhouse
+    slug: "zyngacareers"
+    vertical: ai_startup
+
+  - company: "Numan"
+    ats: lever
+    slug: "eu:numan"
+    vertical: ai_startup
+
+  - company: "Ion"
+    ats: lever
+    slug: "ion"
+    vertical: ai_startup
+
+  - company: "Merklescience"
+    ats: lever
+    slug: "merklescience"
+    vertical: ai_startup
+
+  - company: "Parallelwireless"
+    ats: lever
+    slug: "parallelwireless"
+    vertical: ai_startup
+
+  - company: "Toptal"
+    ats: lever
+    slug: "toptal"
+    vertical: ai_startup
+
+  - company: "Tri"
+    ats: lever
+    slug: "tri"
+    vertical: ai_startup
+
+  - company: "Upscale Ai"
+    ats: lever
+    slug: "upscale-ai"
+    vertical: ai_startup
+
+  - company: "Accenture"
+    ats: pinpoint
+    slug: "accenture"
+    vertical: ai_startup
+
+  - company: "Forterro"
+    ats: pinpoint
+    slug: "forterro"
+    vertical: ai_startup
+
+  - company: "Apexanalytix Careers"
+    ats: rippling
+    slug: "apexanalytix-careers"
+    vertical: ai_startup
+
+  - company: "Abbvie"
+    ats: smartrecruiters
+    slug: "abbvie"
+    vertical: ai_startup
+
+  - company: "Boschgroup"
+    ats: smartrecruiters
+    slug: "boschgroup"
+    vertical: ai_startup
+
+  - company: "Coface"
+    ats: smartrecruiters
+    slug: "coface"
+    vertical: ai_startup
+
+  - company: "Digica"
+    ats: smartrecruiters
+    slug: "digica"
+    vertical: ai_startup
+
+  - company: "Resultant"
+    ats: smartrecruiters
+    slug: "resultant"
+    vertical: ai_startup
+
+  - company: "Scalian"
+    ats: smartrecruiters
+    slug: "scalian"
+    vertical: ai_startup
+
+  - company: "Smithsgroup2"
+    ats: smartrecruiters
+    slug: "smithsgroup2"
+    vertical: ai_startup
+
+  - company: "Soprasteria1"
+    ats: smartrecruiters
+    slug: "soprasteria1"
+    vertical: ai_startup
+
+  - company: "Sportradar"
+    ats: smartrecruiters
+    slug: "sportradar"
+    vertical: ai_startup
+
+  - company: "Stepstonegroup"
+    ats: smartrecruiters
+    slug: "stepstonegroup"
+    vertical: ai_startup
+
+  - company: "Wabtec"
+    ats: smartrecruiters
+    slug: "wabtec"
+    vertical: ai_startup
+
+  - company: "Westerndigital"
+    ats: smartrecruiters
+    slug: "westerndigital"
+    vertical: ai_startup
+
+  - company: "Capgemini Insurance"
+    ats: workable
+    slug: "capgemini-insurance"
+    vertical: ai_startup
+
+
+  # --- Mass-Verified UK/EMEA Tech Boards (HN + GitHub + crt.sh + UK/EU Seeds) ---
+  - company: "Agency"
+    ats: greenhouse
+    slug: "agency"
+    vertical: ai_startup
+
+  - company: "Tether"
+    ats: recruitee
+    slug: "tether"
+    vertical: ai_startup
+
+  - company: "Alpaca"
+    ats: greenhouse
+    slug: "alpaca"
+    vertical: ai_startup
+
+  - company: "Metabase"
+    ats: lever
+    slug: "metabase"
+    vertical: ai_startup
+
+  - company: "Aptura"
+    ats: ashby
+    slug: "aptura"
+    vertical: ai_startup
+
+  - company: "Adaptyv"
+    ats: ashby
+    slug: "adaptyv"
+    vertical: ai_startup
+
+  - company: "Arq"
+    ats: ashby
+    slug: "arq"
+    vertical: ai_startup
+
+  - company: "Artificial Societies"
+    ats: ashby
+    slug: "artificial-societies"
+    vertical: ai_startup
+
+  - company: "Apolloresearch"
+    ats: lever
+    slug: "apolloresearch"
+    vertical: ai_startup
+
+  - company: "Sectigo"
+    ats: smartrecruiters
+    slug: "sectigo"
+    vertical: ai_startup
+
+  - company: "Axle"
+    ats: greenhouse
+    slug: "axle"
+    vertical: ai_startup
+
+  - company: "Axle Careers"
+    ats: ashby
+    slug: "axle-careers"
+    vertical: ai_startup
+
+  - company: "Burnt"
+    ats: greenhouse
+    slug: "burnt"
+    vertical: ai_startup
+
+  - company: "Carta"
+    ats: greenhouse
+    slug: "carta"
+    vertical: ai_startup
+
+  - company: "Distru"
+    ats: lever
+    slug: "distru"
+    vertical: ai_startup
+
+  - company: "Aavelabs"
+    ats: lever
+    slug: "eu:aavelabs"
+    vertical: ai_startup
+
+  - company: "Aios"
+    ats: ashby
+    slug: "aios"
+    vertical: ai_startup
+
+  - company: "Antithesis"
+    ats: ashby
+    slug: "antithesis"
+    vertical: ai_startup
+
+  - company: "Atomic Financial"
+    ats: ashby
+    slug: "atomic-financial"
+    vertical: ai_startup
+
+  - company: "Alloy"
+    ats: greenhouse
+    slug: "alloy"
+    vertical: ai_startup
+
+  - company: "Bitmovin"
+    ats: greenhouse
+    slug: "bitmovin"
+    vertical: ai_startup
+
+  - company: "Curai"
+    ats: lever
+    slug: "curai"
+    vertical: ai_startup
+
+  - company: "Anima"
+    ats: ashby
+    slug: "anima"
+    vertical: ai_startup
+
+  - company: "Aspora"
+    ats: ashby
+    slug: "aspora"
+    vertical: ai_startup
+
+  - company: "Atomic"
+    ats: ashby
+    slug: "atomic"
+    vertical: ai_startup
+
+  - company: "Bluedot"
+    ats: ashby
+    slug: "bluedot"
+    vertical: ai_startup
+
+  - company: "Bree"
+    ats: ashby
+    slug: "bree"
+    vertical: ai_startup
+
+  - company: "Airtamejobs"
+    ats: greenhouse
+    slug: "airtamejobs"
+    vertical: ai_startup
+
+  - company: "Archer56"
+    ats: greenhouse
+    slug: "archer56"
+    vertical: ai_startup
+
+  - company: "Attain"
+    ats: greenhouse
+    slug: "attain"
+    vertical: ai_startup
+
+  - company: "Axiom"
+    ats: greenhouse
+    slug: "axiom"
+    vertical: ai_startup
+
+  - company: "Censys"
+    ats: greenhouse
+    slug: "censys"
+    vertical: ai_startup
+
+  - company: "Bolster"
+    ats: lever
+    slug: "bolster"
+    vertical: ai_startup
+
+  - company: "Mashgin"
+    ats: lever
+    slug: "mashgin"
+    vertical: ai_startup
+
+  - company: "Smartcuts"
+    ats: lever
+    slug: "smartcuts"
+    vertical: ai_startup
+
+  - company: "Zippi"
+    ats: lever
+    slug: "zippi"
+    vertical: ai_startup
+
+  - company: "Safetywing"
+    ats: pinpoint
+    slug: "safetywing"
+    vertical: ai_startup
+
+  - company: "Holepunch"
+    ats: recruitee
+    slug: "holepunch"
+    vertical: ai_startup
+
+  - company: "Cdata Software"
+    ats: rippling
+    slug: "cdata-software"
+    vertical: ai_startup
+
+  - company: "Axmed"
+    ats: teamtailor
+    slug: "axmed"
+    vertical: ai_startup

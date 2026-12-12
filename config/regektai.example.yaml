@@ -58,8 +58,8 @@ llm_verifier:
   thinking_budget: 512
   # Only invoke LLM verifier on JDs scoring >= this raw threshold or with potentially false KOs
   min_raw_score_for_llm: 50.0
-  # Cap LLM verifier calls per run to avoid cost/rate-limit spikes after large board expansions
-  max_llm_candidates_per_run: 50
+  # Cap LLM verifier calls per run for high-volume board crawls
+  max_llm_candidates_per_run: 500
   gcp_project: null
   gcp_location: "global"
 
