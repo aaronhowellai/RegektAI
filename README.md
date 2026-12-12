@@ -37,10 +37,13 @@ Real digest delivered directly to inbox from `regektai-job` in `europe-west2` af
 |---|---|
 | <img src="docs/screenshots/email_digest_mobile_top.jpg" alt="RegektAI live production email digest top in mobile Gmail Dark Mode" width="320" /> | <img src="docs/screenshots/email_digest_mobile_bottom.jpg" alt="RegektAI live production email digest bottom in mobile Gmail Dark Mode" width="320" /> |
 
-## Architecture & Model Benchmarking
+## Architecture, Evals & Model Benchmarking
 
 - **Core Architecture:** [ADR-000](docs/adr/000-autonomous-job-hunter-architecture.md) covers the multi-stage pipeline, fail-safe Gmail triage invariants, Firestore deduplication, and PII hygiene rules.
 - **Backup LLM Failover & Pareto Frontier:** [ADR-001](docs/adr/001-backup-llm-fallback-and-pareto-eval.md) and [pareto_frontier_backup_models.ipynb](notebooks/pareto_frontier_backup_models.ipynb) document the 6-model stratified 50-job benchmark (70 calls/model with 3x repeat runs on 10 borderline jobs) comparing `gpt-6-luna`, `meta/muse-ember`, and `reflection/beam-1.0` at `low` and `medium` reasoning effort. Only `gpt-6-luna:low` (`0.966` composite, `$0.0202`/100 jobs, 0% KO leak, 0% flip rate) and `muse-ember:low` (`0.972` composite, `$0.0343`/100 jobs) sit on the Pareto frontier.
+- **SDLC Golden-Set Evals, Versioned Prompts & CI:** Every push and PR runs GitHub Actions CI (`.github/workflows/ci.yml`) executing `pytest` (52 stubbed unit & config-drift tests), `regekt eval` against a 20-case golden dataset (`evals/golden_set.json`, currently `20/20`, `accuracy=1.0`, `ko_leak_rate=0.0`), and the React/TypeScript `typecheck + vitest + build` pipeline. LLM prompts are decoupled into a versioned YAML registry (`src/regektai/prompts/verifier_v1.yaml`, `prep_v1.yaml`), and runs emit structured JSON telemetry (`src/regektai/telemetry.py`). On its first run, `regekt eval` caught a silent regression where `"staff "` in title exclusions was falsely dropping frontier-lab `"Member of Technical Staff"` roles.
+- **Source-Quality & 2-Hop URL Gates:** Stage 1c (`src/regektai/google_jobs.py`) enforces a hard Tier 1/2 source gate across ~25+ official ATS domains and verified direct company pages, following redirects to inspect the final host (blocking nested job-board aggregators) and running live HTTP + HTML soft-404 verification (`verify_live_job_url`) before roles reach LLM scoring.
+- **Scale-Up & Spaced Overflow Batching:** [ADR-003](docs/adr/003-multi-source-discovery-and-519-board-scaleup.md) and [ADR-004](docs/adr/004-overflow-email-batching-and-spacing.md) document the 519-board mass-discovery expansion and the durable SQLite/Firestore-parity `regektai_overflow_queue` paired with `regektai-drain-job` (max 10 roles/email, zero minimum, `>= 2h` spacing).
 
 ### Logical Architecture vs. Production GCP Deployment
 | Local Job Intelligence & ATS Pipeline | Dockerised Job Intelligence Pipeline on GCP |
