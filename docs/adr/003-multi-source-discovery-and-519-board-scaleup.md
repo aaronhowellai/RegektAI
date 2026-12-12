@@ -38,6 +38,7 @@ After stabilising the core RegektAI pipeline (268-280 boards, Stage 2b OpenAI/Op
 - Expanded `config/boards.yaml` from **291 -> 519 verified UK/EMEA sources across 19 connectors** (+228 new verified boards covering 1,500+ additional live UK/EMEA tech roles).
 - Expanded `target_title_keywords` and boolean search vectors (never regex in external search APIs) to cover `Forward Deployed Engineer`, `Agentic Engineer`, `Software Developer`, `Backend/Python/TypeScript Engineer`, `Software Development Engineer (SDE)`, `Design Engineer`, and `Member of Technical Staff`.
 - Scaled execution for 7-day-per-week operation (`active_days: Mon-Sun`, `send_if_empty: true`, `max_workers=64`, `max_llm_candidates_per_run=500`, Cloud Run `2 CPU / 2Gi RAM`).
+- **Concurrency & Threading Architecture:** Kept pure multithreaded I/O (`ThreadPoolExecutor`) across 6 concurrent stages (`64` crawl workers, `8` Brave HTML verification workers, `8` Google Jobs 2-hop/soft-404 workers, parallel Stage 2b LLM verification, `6` Stage 3 prep workers) while deliberately avoiding `asyncio` (synchronous GCP/Gmail/Drive/urllib SDKs release the GIL on socket I/O) and `ProcessPoolExecutor` (CPU scoring is <50ms). Rate-limited Brave pagination (`1.1s`) and final Firestore/Gmail/Drive writes remain sequential to guarantee race-free state transitions.
 
 ### 2.5 Config & Secret Drift Guardrails
 - Wired `./deploy/sync_secrets.sh` (SHA-256 idempotent) directly into `deploy/gcp_deploy.sh` Step 4b so local private files cannot drift from Secret Manager on deploy.

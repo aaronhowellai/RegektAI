@@ -47,6 +47,20 @@ Real digest delivered directly to inbox from `regektai-job` in `europe-west2` af
 |---|---|
 | ![Local Job Intelligence & ATS Pipeline](docs/diagrams/system_design_01_current_built.jpg) | ![Dockerised Job Intelligence Pipeline on GCP](docs/diagrams/system_design_02_target_gcp.jpg) |
 
+## Concurrency & Serverless Compute Architecture
+
+- **Multithreaded I/O Concurrency (`ThreadPoolExecutor`):** Because RegektAI's workload is overwhelmingly network I/O (HTTP calls to ATS APIs, LLM endpoints, Firestore, Gmail, and Drive, all of which release Python's GIL while waiting on sockets), the pipeline uses bounded `ThreadPoolExecutor` pools across 6 concurrent stages:
+  - Stage 1 ATS & feed crawl (`64` workers via `as_completed`)
+  - Stage 1b Brave direct-company HTML verification (`8` workers)
+  - Stage 1c Google Jobs 2-hop URL resolution & live soft-404 verification (`8` workers)
+  - Stage 2b OpenAI/OpenRouter LLM verification (parallel pool behind a circuit breaker)
+  - Stage 3 application form extraction & prep doc drafting (`6` workers, rank-order preserved)
+  - `asyncio` and `ProcessPoolExecutor` are intentionally avoided: official GCP/Google API SDKs and stdlib `urllib` are synchronous, and Stage 2a regex scoring takes under 50ms total, so multithreading gives full I/O parallelism without async ecosystem glue or multiprocessing IPC overhead. Rate-limited pagination (Brave's 1 req/sec limit) and final Firestore/Gmail/Drive writes remain deliberately sequential to keep state transitions race-free.
+- **Serverless Compute (GCP Cloud Run Jobs):** Chosen instead of always-on VMs because Cloud Run Jobs runs custom Docker containers on demand as managed, automated, scalable serverless batch compute (scaling up to `2 vCPU / 2Gi RAM` to maximise crawl and verification volume across 519 sources, then scaling straight to zero between runs so total operating cost stays around `£0.50 - £1.00/month`).
+- **Managed Cron Scheduling (GCP Cloud Scheduler):** Acts as managed cron jobs in `Europe/London` with built-in OAuth authentication and retry backoff (zero VM or crontab maintenance):
+  - `regektai-every-other-day-uk` (`30 7 * * *`): triggers `regektai-job` daily at 07:30 UK.
+  - `regektai-overflow-drain` (`0 */2 * * *`): triggers `regektai-drain-job` every 2 hours to send spaced overflow batches (max 10 roles/email, zero minimum, `>= 2h` spacing).
+
 ## Quickstart (Local Development)
 
 ```bash

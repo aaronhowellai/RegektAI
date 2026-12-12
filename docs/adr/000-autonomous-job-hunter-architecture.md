@@ -27,7 +27,9 @@ We adopt **Strategy 1 (GCP-Native Scales-to-Zero)** built in **100% Python** (no
 ![Target GCP Architecture](../diagrams/system_design_02_target_gcp.jpg)
 
 ### 2.1 Runtime & Infrastructure
-- **Compute:** Single Dockerised Python **Cloud Run Job** triggered by **Cloud Scheduler** (`0 5,19 * * *`, `Europe/London` — 05:00 & 19:00 UK default). Scales to zero between runs.
+- **Serverless Compute (Cloud Run Jobs):** Single Dockerised Python **Cloud Run Job** chosen for managed, automated, and scalable serverless containerised batch compute (similar to serverless functions but without function runtime/package constraints). It runs on demand to maximise crawl and verification volume at near-zero idle cost by scaling straight back to zero between runs.
+- **Managed Cron Jobs (Cloud Scheduler):** Triggered by **Cloud Scheduler** (GCP's managed cron service with built-in OAuth authentication, timezone handling in `Europe/London`, and retry policies; originally `0 5,19 * * *`, later moved to daily `07:30` UK + 2-hour overflow drain), eliminating any need to maintain an always-on VM or crontab server.
+- **Concurrency Model:** Uses Python `concurrent.futures.ThreadPoolExecutor` for I/O-bound HTTP crawling and API verification (releasing the GIL during socket waits while keeping full compatibility with synchronous Google Cloud SDKs and stdlib `urllib`), rather than `asyncio` or `ProcessPoolExecutor`.
 - **State & Deduplication:** `StateStore` abstraction backed by **SQLite** locally in Phase 1 and **Cloud Firestore** (free tier) in Phase 2, storing:
   - `config/schedule` (controls below)
   - `seen_jobs` (keyed by canonical URL + `company::normalized_title` hash to eliminate cross-board duplicates)
