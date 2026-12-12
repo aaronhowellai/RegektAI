@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import threading
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -20,6 +21,8 @@ from regektai.scorer import RawATSJob, is_excluded_title, is_uk_or_target_locati
 
 USER_AGENT = "RegektAI/0.3 (+https://github.com/RegektAI)"
 TEAMTAILOR_LOC_NS = "https://teamtailor.com/locations"
+# Bound concurrent Workable API calls so 64-worker crawls do not trip Workable 429 rate limits
+_WORKABLE_SEMAPHORE = threading.Semaphore(4)
 HN_LOCATION_HINT_RE = re.compile(
     r"\b(?:remote|london|uk|united kingdom|bristol|cambridge|emea|europe|us|usa|nyc|sf|san francisco|berlin|paris|canada|onsite|hybrid)\b",
     re.IGNORECASE,
@@ -837,9 +840,10 @@ def fetch_board_jobs(
                 url = f"https://api.lever.co/v0/postings/{board.slug}?mode=json"
             return parse_lever_payload(board, _fetch_json(url, timeout=timeout)), None
         if board.ats == "workable":
-            return _fetch_workable_jobs(
-                board, timeout=timeout, profile=profile, allowed_locations=allowed_locations
-            ), None
+            with _WORKABLE_SEMAPHORE:
+                return _fetch_workable_jobs(
+                    board, timeout=timeout, profile=profile, allowed_locations=allowed_locations
+                ), None
         if board.ats == "pinpoint":
             url = f"https://{board.slug}.pinpointhq.com/postings.json"
             return parse_pinpoint_payload(board, _fetch_json(url, timeout=timeout)), None

@@ -1,12 +1,12 @@
 # RegektAI
 
-**Status: Live in Production on Google Cloud (`europe-west2`)**, running autonomously **daily at 07:30 UK** (~3m live crawl across 807 sources and 20 connectors, ~£0.016 per 100 jobs screened).
+**Status: Live in Production on Google Cloud (`europe-west2`)**, running autonomously **daily at 07:30 UK** (~3m live crawl across 893 sources and 20 connectors, ~£0.016 per 100 jobs screened).
 
-Autonomous UK and EMEA-Remote job-search intelligence platform: **807 verified sources across 20 ATS, self-hosted FAANG+, startup sitemap, and search connectors** (`Ashby`, `Greenhouse`, `Lever` US/EU, `Workable`, `Pinpoint`, `SmartRecruiters`, `Teamtailor`, `Recruitee`, `Personio`, `Rippling`, `BambooHR`, `Google & DeepMind`, `Amazon`, `Apple`, `Netflix`, `Sitemap Careers`, `HN Who is Hiring`, `Remotive`, `Brave/Serper Direct`, `SerpApi Google Jobs` 2-hop), deterministic weighted rubric scoring (`0-100`, gate `>= 70.0`), a Pareto-benchmarked **OpenAI Responses API (`gpt-6-luna:low`)** lead verifier with automatic **OpenRouter (`meta/muse-ember:low`) circuit-breaker failover**, **Stage 3 zero-Chrome GraphQL/REST/HTTP application form extraction & consolidated Google Doc prep**, **spaced overflow email batching** (max 10 roles/email, zero minimum, `>= 2h` spacing via Firestore queue + `regektai-drain-job`), **fail-safe Gmail auto-triage**, **Cloud Firestore** deduplication, **responsive HTML email digests** (Light & Dark Mode), and a **read-only React + TypeScript telemetry dashboard** backed by FastAPI.
+Autonomous UK and EMEA-Remote job-search intelligence platform: **893 verified sources across 20 ATS, self-hosted FAANG+, startup sitemap, and search connectors** (`Ashby`, `Greenhouse`, `Lever` US/EU, `Workable`, `Pinpoint`, `SmartRecruiters`, `Teamtailor`, `Recruitee`, `Personio`, `Rippling`, `BambooHR`, `Google & DeepMind`, `Amazon`, `Apple`, `Netflix`, `Sitemap Careers`, `HN Who is Hiring`, `Remotive`, `Brave/Serper Direct`, `SerpApi Google Jobs` 2-hop), deterministic weighted rubric scoring (`0-100`, gate `>= 70.0`), a Pareto-benchmarked **OpenAI Responses API (`gpt-6-luna:low`)** lead verifier with automatic **OpenRouter (`meta/muse-ember:low`) circuit-breaker failover**, **Stage 3 zero-Chrome GraphQL/REST/HTTP application form extraction & consolidated Google Doc prep**, **spaced overflow email batching** (max 10 roles/email, zero minimum, `>= 2h` spacing via Firestore queue + `regektai-drain-job`), **fail-safe Gmail auto-triage**, **Cloud Firestore** deduplication, **responsive HTML email digests** (Light & Dark Mode), and a **read-only React + TypeScript telemetry dashboard** backed by FastAPI.
 
 ## Telemetry Dashboard
 
-A read-only React + TypeScript telemetry dashboard (`dashboard/`) served over a FastAPI backend (`src/regektai/dashboard_api.py`) that surfaces live pipeline economics, source coverage across 807 boards, deterministic rubric weights, knock-out rules, and 6-model Pareto evaluation results with zero hardcoded UI metrics.
+A read-only React + TypeScript telemetry dashboard (`dashboard/`) served over a FastAPI backend (`src/regektai/dashboard_api.py`) that surfaces live pipeline economics, source coverage across 893 boards, deterministic rubric weights, knock-out rules, and 6-model Pareto evaluation results with zero hardcoded UI metrics.
 
 ### Overview & Source Coverage
 Live KPI cards (cost per 100 jobs with live ECB `USD -> GBP` FX conversion and currency switcher, sources monitored, average score, and screening pass rate), breakdown across the three target verticals (`Previous-Job-Parity`, `Early-Career UK`, `AI-Native Startups`), and distribution across all 11 ATS and feed connectors with an expandable `View companies` drawer.
@@ -59,7 +59,7 @@ Real digest delivered directly to inbox from `regektai-job` in `europe-west2` af
   - Stage 2b OpenAI/OpenRouter LLM verification (parallel pool behind a circuit breaker)
   - Stage 3 application form extraction & prep doc drafting (`6` workers, rank-order preserved)
   - `asyncio` and `ProcessPoolExecutor` are intentionally avoided: official GCP/Google API SDKs and stdlib `urllib` are synchronous, and Stage 2a regex scoring takes under 50ms total, so multithreading gives full I/O parallelism without async ecosystem glue or multiprocessing IPC overhead. Rate-limited pagination (Brave's 1 req/sec limit) and final Firestore/Gmail/Drive writes remain deliberately sequential to keep state transitions race-free.
-- **Serverless Compute (GCP Cloud Run Jobs):** Chosen instead of always-on VMs because Cloud Run Jobs runs custom Docker containers on demand as managed, automated, scalable serverless batch compute (scaling up to `2 vCPU / 2Gi RAM` to maximise crawl and verification volume across 807 sources, then scaling straight to zero between runs so total operating cost stays around `£0.50 - £1.00/month`).
+- **Serverless Compute (GCP Cloud Run Jobs):** Chosen instead of always-on VMs because Cloud Run Jobs runs custom Docker containers on demand as managed, automated, scalable serverless batch compute (scaling up to `2 vCPU / 2Gi RAM` to maximise crawl and verification volume across 893 sources, then scaling straight to zero between runs so total operating cost stays around `£0.50 - £1.00/month`).
 - **Managed Cron Scheduling (GCP Cloud Scheduler):** Acts as managed cron jobs in `Europe/London` with built-in OAuth authentication and retry backoff (zero VM or crontab maintenance):
   - `regektai-every-other-day-uk` (`30 7 * * *`): triggers `regektai-job` daily at 07:30 UK.
   - `regektai-overflow-drain` (`0 */2 * * *`): triggers `regektai-drain-job` every 2 hours to send spaced overflow batches (max 10 roles/email, zero minimum, `>= 2h` spacing).
@@ -82,7 +82,7 @@ pytest -q
 regekt run --dry-run --offline --force
 open output/digest_preview.html
 
-# Run a live 807-source UK/EMEA-Remote crawl dry-run (no email sent)
+# Run a live 893-source UK/EMEA-Remote crawl dry-run (no email sent)
 regekt run --live-crawl --dry-run --force
 ```
 

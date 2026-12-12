@@ -1,4 +1,4 @@
-# Curated 3-Vertical UK ATS Board & Curated Feed Registry (807 VERIFIED PUBLIC ENDPOINTS - ZERO 404s)
+# Curated 3-Vertical UK ATS Board & Curated Feed Registry (893 VERIFIED PUBLIC ENDPOINTS - ZERO 404s)
 # Supported connectors (20): ashby, greenhouse, lever (US/EU), workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, rippling, bamboohr, google_careers, amazon_jobs, apple_jobs, netflix_jobs, hn_hiring, remotive, web_search_direct, google_jobs, sitemap_careers
 # Verticals: previous_job_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
 
@@ -4052,5 +4052,436 @@ boards:
   - company: "Stream"
     ats: teamtailor
     slug: "wagestream-1683299953"
+    vertical: ai_startup
+
+  # --- Workable UK/EMEA + *AI-Ending Expansion ---
+  - company: "CrewAI"
+    ats: workable
+    slug: "crewai"
+    vertical: ai_startup
+
+  - company: "QuantumLoopAI"
+    ats: workable
+    slug: "quantumloopai"
+    vertical: ai_startup
+
+  - company: "Reasonable AI"
+    ats: workable
+    slug: "reasonable"
+    vertical: ai_startup
+
+  - company: "WeBuild-AI"
+    ats: workable
+    slug: "webuild-ai"
+    vertical: ai_startup
+
+  - company: "A2MAC1"
+    ats: workable
+    slug: "a2mac1"
+    vertical: ai_startup
+
+  - company: "Allwyn Lottery Solutions"
+    ats: workable
+    slug: "allwynls"
+    vertical: ai_startup
+
+  - company: "Anza"
+    ats: workable
+    slug: "anza-xyz"
+    vertical: ai_startup
+
+  - company: "Appvia"
+    ats: workable
+    slug: "appvia"
+    vertical: ai_startup
+
+  - company: "Arondite"
+    ats: workable
+    slug: "arondite"
+    vertical: ai_startup
+
+  - company: "Athena Cloud Limited"
+    ats: workable
+    slug: "athenacloud"
+    vertical: ai_startup
+
+  - company: "AURORA"
+    ats: workable
+    slug: "aurora-3"
+    vertical: ai_startup
+
+  - company: "Beyond"
+    ats: workable
+    slug: "qodea"
+    vertical: ai_startup
+
+  - company: "Burendo"
+    ats: workable
+    slug: "burendo"
+    vertical: ai_startup
+
+  - company: "Charlotte Tilbury"
+    ats: workable
+    slug: "charlotte-tilbury"
+    vertical: ai_startup
+
+  - company: "D-ploy"
+    ats: workable
+    slug: "d-ploy"
+    vertical: ai_startup
+
+  - company: "Deep Science Ventures"
+    ats: workable
+    slug: "deep-science-ventures"
+    vertical: ai_startup
+
+  - company: "Digi2al Limited"
+    ats: workable
+    slug: "digi2al-limited"
+    vertical: ai_startup
+
+  - company: "DISCO"
+    ats: workable
+    slug: "disco"
+    vertical: ai_startup
+
+  - company: "division50"
+    ats: workable
+    slug: "division50"
+    vertical: ai_startup
+
+  - company: "EatClub"
+    ats: workable
+    slug: "eatclub"
+    vertical: ai_startup
+
+  - company: "Ellison Institute of Technology"
+    ats: workable
+    slug: "ellison-institute-of-technology"
+    vertical: ai_startup
+
+  - company: "Ember"
+    ats: workable
+    slug: "ember-1"
+    vertical: ai_startup
+
+  - company: "Fasanara"
+    ats: workable
+    slug: "fasanara"
+    vertical: ai_startup
+
+  - company: "FE fundinfo"
+    ats: workable
+    slug: "fe-fundinfo"
+    vertical: ai_startup
+
+  - company: "Fifty-Five"
+    ats: workable
+    slug: "fifty-five"
+    vertical: ai_startup
+
+  - company: "Forefront RF"
+    ats: workable
+    slug: "forefront-rf"
+    vertical: ai_startup
+
+  - company: "Fuse Energy"
+    ats: workable
+    slug: "fuseenergy"
+    vertical: ai_startup
+
+  - company: "Gramian Consulting Group"
+    ats: workable
+    slug: "gramian"
+    vertical: ai_startup
+
+  - company: "Grayce"
+    ats: workable
+    slug: "grayce"
+    vertical: ai_startup
+
+  - company: "Homa"
+    ats: workable
+    slug: "homa-games"
+    vertical: ai_startup
+
+  - company: "HSI"
+    ats: workable
+    slug: "hsi-1"
+    vertical: ai_startup
+
+  - company: "Hugging Face"
+    ats: workable
+    slug: "huggingface"
+    vertical: ai_startup
+
+  - company: "Infomineo"
+    ats: workable
+    slug: "infomineo"
+    vertical: ai_startup
+
+  - company: "Informed"
+    ats: workable
+    slug: "informed-solutions"
+    vertical: ai_startup
+
+  - company: "Intuition Machines, Inc."
+    ats: workable
+    slug: "imachines"
+    vertical: ai_startup
+
+  - company: "Jagex: The RuneScape Company"
+    ats: workable
+    slug: "jagex-limited"
+    vertical: ai_startup
+
+  - company: "Landytech"
+    ats: workable
+    slug: "landytech"
+    vertical: ai_startup
+
+  - company: "Laravel"
+    ats: workable
+    slug: "laravel"
+    vertical: ai_startup
+
+  - company: "LEAP Legal Software"
+    ats: workable
+    slug: "leap-legal-software"
+    vertical: ai_startup
+
+  - company: "Legatics"
+    ats: workable
+    slug: "legatics"
+    vertical: ai_startup
+
+  - company: "LMAX Group"
+    ats: workable
+    slug: "lmax"
+    vertical: ai_startup
+
+  - company: "Logistics UK"
+    ats: workable
+    slug: "logistics-uk"
+    vertical: ai_startup
+
+  - company: "Longshot Systems Ltd"
+    ats: workable
+    slug: "longshot-systems-ltd"
+    vertical: ai_startup
+
+  - company: "LoopMe"
+    ats: workable
+    slug: "loopme"
+    vertical: ai_startup
+
+  - company: "MAGIC"
+    ats: workable
+    slug: "magic-careers"
+    vertical: ai_startup
+
+  - company: "Micro:bit Educational Foundation"
+    ats: workable
+    slug: "micro-bit-educational-foundation"
+    vertical: ai_startup
+
+  - company: "Mindera"
+    ats: workable
+    slug: "minderacraft"
+    vertical: ai_startup
+
+  - company: "MMDSmart Ltd"
+    ats: workable
+    slug: "mmdsmart-ltd"
+    vertical: ai_startup
+
+  - company: "Modash"
+    ats: workable
+    slug: "modash"
+    vertical: ai_startup
+
+  - company: "Neutreeno"
+    ats: workable
+    slug: "neutreeno-1"
+    vertical: ai_startup
+
+  - company: "NowVertical"
+    ats: workable
+    slug: "nowverticalgroup"
+    vertical: ai_startup
+
+  - company: "Nu Quantum Ltd"
+    ats: workable
+    slug: "nu-quantum"
+    vertical: ai_startup
+
+  - company: "Omilia"
+    ats: workable
+    slug: "omilia-natural-language-solutions-ua-ltd"
+    vertical: ai_startup
+
+  - company: "Onyx Capital Group Limited"
+    ats: workable
+    slug: "onyx-capital-group"
+    vertical: ai_startup
+
+  - company: "Our Future Health"
+    ats: workable
+    slug: "our-future-health"
+    vertical: ai_startup
+
+  - company: "Oxford Dynamics"
+    ats: workable
+    slug: "oxforddynamics"
+    vertical: ai_startup
+
+  - company: "Pepperstone"
+    ats: workable
+    slug: "pepperstone"
+    vertical: ai_startup
+
+  - company: "Phoenix Software"
+    ats: workable
+    slug: "phoenix-software"
+    vertical: ai_startup
+
+  - company: "Polaron"
+    ats: workable
+    slug: "polaron"
+    vertical: ai_startup
+
+  - company: "Prointegrate"
+    ats: workable
+    slug: "prointegrate"
+    vertical: ai_startup
+
+  - company: "Qureight Ltd"
+    ats: workable
+    slug: "qureight"
+    vertical: ai_startup
+
+  - company: "Raspberry Pi"
+    ats: workable
+    slug: "raspberrypi"
+    vertical: ai_startup
+
+  - company: "Runware"
+    ats: workable
+    slug: "runware"
+    vertical: ai_startup
+
+  - company: "Sense"
+    ats: workable
+    slug: "sense"
+    vertical: ai_startup
+
+  - company: "Signal"
+    ats: workable
+    slug: "thesignalgroup"
+    vertical: ai_startup
+
+  - company: "Simple Machines"
+    ats: workable
+    slug: "simple-machines-3"
+    vertical: ai_startup
+
+  - company: "Smartstream Limited"
+    ats: workable
+    slug: "smartstream"
+    vertical: ai_startup
+
+  - company: "Solirius Reply"
+    ats: workable
+    slug: "solirius-consulting-1"
+    vertical: ai_startup
+
+  - company: "Suade"
+    ats: workable
+    slug: "suade"
+    vertical: ai_startup
+
+  - company: "Sur"
+    ats: workable
+    slug: "surglobal"
+    vertical: ai_startup
+
+  - company: "Team Consulting"
+    ats: workable
+    slug: "team-consulting"
+    vertical: ai_startup
+
+  - company: "Tecsa"
+    ats: workable
+    slug: "tecsa"
+    vertical: ai_startup
+
+  - company: "The Focusrite Group"
+    ats: workable
+    slug: "focusrite"
+    vertical: ai_startup
+
+  - company: "The Very Group"
+    ats: workable
+    slug: "the-very-group"
+    vertical: ai_startup
+
+  - company: "Trail of Bits"
+    ats: workable
+    slug: "trailofbits"
+    vertical: ai_startup
+
+  - company: "Triptease"
+    ats: workable
+    slug: "triptease"
+    vertical: ai_startup
+
+  - company: "Unblu Inc."
+    ats: workable
+    slug: "unblu"
+    vertical: ai_startup
+
+  - company: "Unitary"
+    ats: workable
+    slug: "unitary"
+    vertical: ai_startup
+
+  - company: "Valsoft Corporation"
+    ats: workable
+    slug: "valsoft-corp"
+    vertical: ai_startup
+
+  - company: "Winnow"
+    ats: workable
+    slug: "winnow"
+    vertical: ai_startup
+
+  - company: "Wonderbly"
+    ats: workable
+    slug: "wonderbly"
+    vertical: ai_startup
+
+  - company: "WPT Global"
+    ats: workable
+    slug: "wpt-global"
+    vertical: ai_startup
+
+  - company: "XTM International"
+    ats: workable
+    slug: "xtm"
+    vertical: ai_startup
+
+  - company: "Zaizi"
+    ats: workable
+    slug: "zaizi"
+    vertical: ai_startup
+
+  - company: "Zoopla"
+    ats: workable
+    slug: "zoopla"
+    vertical: ai_startup
+
+  - company: "Zyte"
+    ats: workable
+    slug: "zyte"
     vertical: ai_startup
 
