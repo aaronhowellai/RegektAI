@@ -41,6 +41,10 @@ filtering:
     - United Kingdom Remote
   # Send an empty status digest email even when 0 roles exceed min_score_threshold
   send_if_empty: true
+  # Overflow batching: max 10 roles per email (no minimum), with >= 2h spacing between overflow emails
+  max_per_email: 10
+  min_email_spacing_hours: 2.0
+  enable_overflow_queue: true
 
 verticals:
   previous_job_parity: true

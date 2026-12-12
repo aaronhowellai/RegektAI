@@ -117,5 +117,48 @@ else
     --headers="Content-Type=application/json"
 fi
 
+echo "=== 7. Deploying overflow drain Cloud Run Job (regektai-drain-job) & 2-hour scheduler ==="
+DRAIN_JOB_NAME="regektai-drain-job"
+gcloud run jobs deploy "${DRAIN_JOB_NAME}" \
+  --image="${IMAGE}" \
+  --region="${REGION}" \
+  --project="${PROJECT_ID}" \
+  --service-account="${SA_EMAIL}" \
+  --memory=512Mi \
+  --cpu=1 \
+  --task-timeout=5m \
+  --max-retries=0 \
+  --args="drain-overflow,--send-live" \
+  --set-env-vars="${ENV_VARS}" \
+  --set-secrets="${SECRETS}"
+
+DRAIN_URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/${DRAIN_JOB_NAME}:run"
+DRAIN_SCHED_NAME="regektai-overflow-drain"
+DRAIN_CRON="0 */2 * * *"
+
+if gcloud scheduler jobs describe "${DRAIN_SCHED_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  gcloud scheduler jobs update http "${DRAIN_SCHED_NAME}" \
+    --location="${REGION}" \
+    --project="${PROJECT_ID}" \
+    --schedule="${DRAIN_CRON}" \
+    --time-zone="Europe/London" \
+    --uri="${DRAIN_URI}" \
+    --http-method=POST \
+    --oauth-service-account-email="${SA_EMAIL}" \
+    --message-body="${BODY}" \
+    --update-headers="Content-Type=application/json"
+else
+  gcloud scheduler jobs create http "${DRAIN_SCHED_NAME}" \
+    --location="${REGION}" \
+    --project="${PROJECT_ID}" \
+    --schedule="${DRAIN_CRON}" \
+    --time-zone="Europe/London" \
+    --uri="${DRAIN_URI}" \
+    --http-method=POST \
+    --oauth-service-account-email="${SA_EMAIL}" \
+    --message-body="${BODY}" \
+    --headers="Content-Type=application/json"
+fi
+
 echo "=== Done! Test manually with: ==="
 echo "gcloud run jobs execute ${JOB_NAME} --region=${REGION} --project=${PROJECT_ID} --wait"

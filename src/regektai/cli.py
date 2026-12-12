@@ -6,7 +6,7 @@ import argparse
 import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from regektai.agent_verifier import audit_job_with_agent
@@ -278,10 +278,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             )
 
     scored_matches.sort(key=lambda tup: tup[1].adjusted_score, reverse=True)
+    email_cap = cfg.filtering.max_per_email if cfg.filtering.enable_overflow_queue else slot_cap
+    overflow_items: list[tuple[str, DigestMatchItem, str]] = []
     for idx, (c, item, fp, ver, tools_used, used_tag) in enumerate(scored_matches):
-        included = idx < slot_cap
+        included = idx < email_cap
         if included:
             matches.append(item)
+        elif cfg.filtering.enable_overflow_queue:
+            overflow_items.append((fp, item, ver.true_verdict))  # type: ignore[attr-defined]
         log_entries.append(
             RunLogEntry(
                 run_id=run_id,
@@ -303,7 +307,11 @@ def cmd_run(args: argparse.Namespace) -> int:
                 false_positive_kos=ver.false_positive_kos,  # type: ignore[attr-defined]
                 hidden_kos=ver.hidden_kos,  # type: ignore[attr-defined]
                 agent_tools_used=tools_used,
-                skip_justification="" if included else f"Capped at slot_cap={slot_cap}",
+                skip_justification="" if included else (
+                    f"Queued in overflow (max_per_email={email_cap})"
+                    if cfg.filtering.enable_overflow_queue
+                    else f"Capped at slot_cap={slot_cap}"
+                ),
                 included_in_digest=included,
             )
         )
@@ -397,8 +405,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     out_file = write_preview_html(digest, args.preview_out)
     print(f"Subject: {digest.subject}")
     print(
-        f"Mode: {run_mode} | Verifier: {verifier_tag} | Matches: {len(matches)} (slot cap: {slot_cap}) | "
-        f"Skips: {len(skips)} | Skipped Applied Cos: {skipped_applied_count}"
+        f"Mode: {run_mode} | Verifier: {verifier_tag} | Matches: {len(matches)} (email cap: {email_cap}) | "
+        f"Overflow queued: {len(overflow_items)} | Skips: {len(skips)} | Skipped Applied Cos: {skipped_applied_count}"
     )
     if crawl_errors:
         print(f"Board warnings ({len(crawl_errors)}): {'; '.join(crawl_errors[:4])}")
@@ -413,8 +421,9 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"[GMAIL SEND SKIPPED] {exc}")
             return 1
 
-    # In live mode (--send-live without --dry-run), persist seen/sent jobs to StateStore
+    # In live mode (--send-live without --dry-run), persist seen/sent jobs, spacing timestamp & overflow queue
     if args.send_live and not args.dry_run:
+        store.record_digest_sent_at(datetime.now(timezone.utc))
         for entry in log_entries:
             store.record_seen_job(
                 fingerprint=entry.fingerprint,
@@ -426,6 +435,169 @@ def cmd_run(args: argparse.Namespace) -> int:
                 sent_in_email=entry.included_in_digest,
                 sent_day_uk=day_uk,
             )
+        for fp, item, verdict_str in overflow_items:
+            store.enqueue_overflow_job(
+                fp,
+                {
+                    "company": item.company,
+                    "title": item.title,
+                    "location": item.location,
+                    "vertical": item.vertical,
+                    "url": item.url,
+                    "adjusted_score": item.adjusted_score,
+                    "why_match": item.why_match,
+                    "matched_skills": item.matched_skills,
+                    "verdict": verdict_str,
+                },
+            )
+        if overflow_items:
+            print(
+                f"[OVERFLOW] Queued {len(overflow_items)} additional match(es) "
+                f"(next batch of up to {cfg.filtering.max_per_email} eligible after "
+                f"{cfg.filtering.min_email_spacing_hours:.1f}h)."
+            )
+    return 0
+
+
+def cmd_drain_overflow(args: argparse.Namespace) -> int:
+    """Drain up to max_per_email queued overflow matches when min_email_spacing_hours has elapsed."""
+    cfg, _ = _resolve_config(args.config)
+    store = _open_state_store(cfg)
+    now_uk = cfg.now_local()
+    now_utc = datetime.now(timezone.utc)
+    day_uk = now_uk.strftime("%Y-%m-%d")
+    max_batch = cfg.filtering.max_per_email
+
+    pending = store.list_pending_overflow(limit=max_batch * 3)
+    if not pending:
+        print("[OVERFLOW] Queue empty.")
+        return 0
+
+    # Drop any queued roles whose company was applied to since enqueueing
+    eligible: list[dict] = []
+    dropped_fps: list[str] = []
+    for row in pending:
+        company = str(row.get("company") or "")
+        if company and store.is_company_applied(company):
+            dropped_fps.append(str(row["fingerprint"]))
+        else:
+            eligible.append(row)
+
+    if dropped_fps and args.send_live and not args.dry_run:
+        store.mark_overflow_sent(dropped_fps, day_uk=day_uk)
+
+    if not eligible:
+        print(f"[OVERFLOW] Queue empty after filtering {len(dropped_fps)} applied-company role(s).")
+        return 0
+
+    # Enforce minimum spacing (default 2.0h) between emails
+    last_sent = store.get_last_digest_sent_at()
+    min_spacing = timedelta(hours=cfg.filtering.min_email_spacing_hours)
+    if last_sent is not None and not args.force:
+        elapsed = now_utc - last_sent
+        if elapsed < min_spacing:
+            remaining_mins = int((min_spacing - elapsed).total_seconds() // 60)
+            print(
+                f"[OVERFLOW DEFERRED] Last digest sent {elapsed.total_seconds() / 3600:.2f}h ago "
+                f"(min spacing: {cfg.filtering.min_email_spacing_hours:.1f}h, ~{remaining_mins}m remaining). "
+                f"{len(eligible)} role(s) waiting."
+            )
+            return 0
+
+    # Pop up to max_per_email (10) — zero minimum, so even 1 queued role sends immediately once spaced
+    batch = eligible[:max_batch]
+    matches = [
+        DigestMatchItem(
+            company=str(r.get("company") or ""),
+            title=str(r.get("title") or ""),
+            location=str(r.get("location") or "United Kingdom"),
+            vertical=str(r.get("vertical") or "ai_startup"),
+            url=str(r.get("url") or ""),
+            adjusted_score=float(r.get("adjusted_score") or 0.0),
+            why_match=str(r.get("why_match") or ""),
+            matched_skills=str(r.get("matched_skills") or ""),
+        )
+        for r in batch
+    ]
+
+    # Fail-safe Stage 3 prep doc for this overflow batch
+    if (cfg.application_prep.enabled or args.with_prep) and matches:
+        try:
+            profile = load_candidate_profile(args.profile)
+            prep_context = load_prep_context(cfg.application_prep.prep_context_path)
+            breaker = FallbackCircuitBreaker(threshold=cfg.llm_verifier.backup_circuit_breaker_threshold)
+            doc_title = f"{cfg.application_prep.doc_title_prefix}-{day_uk}-overflow-{now_uk.strftime('%H%M')}"
+
+            def _prep_one(m: DigestMatchItem) -> JobPrepResult:
+                extracted = extract_application_form(m.url, timeout=cfg.application_prep.timeout_seconds)
+                return generate_job_prep(
+                    company=m.company,
+                    title=m.title,
+                    location=m.location,
+                    extracted=extracted,
+                    llm_cfg=cfg.llm_verifier,
+                    profile=profile,
+                    prep_context=prep_context,
+                    breaker=breaker,
+                )
+
+            with ThreadPoolExecutor(max_workers=min(6, len(matches))) as pool:
+                prep_results = list(pool.map(_prep_one, matches))
+            actionable = sum(1 for r in prep_results if r.action != "SKIP_NO_SCREENING_QS")
+            write_prep_preview(doc_title, prep_results, args.prep_preview_out)
+            if cfg.application_prep.create_google_doc and actionable > 0 and not args.dry_run:
+                _, prep_url = create_consolidated_google_doc(
+                    doc_title=doc_title,
+                    results=prep_results,
+                    token_path=cfg.application_prep.drive_token_path,
+                )
+                print(f"Stage 3 Overflow Google Doc created: {prep_url}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[STAGE 3 OVERFLOW PREP SKIPPED - FAIL-SAFE] {exc}")
+
+    already_sent = store.count_sent_on_day(day_uk)
+    digest = render_apple_digest(
+        recipient_name=cfg.recipient_name,
+        slot_label="Overflow",
+        run_date_uk=now_uk.strftime("%d %b %Y, %H:%M UK"),
+        min_score=cfg.filtering.min_score_threshold,
+        daily_cap=max_batch,
+        sent_today_total=already_sent + len(matches),
+        verticals=cfg.verticals.enabled_names(),
+        matches=matches,
+        skips=[],
+        critical_alerts=[],
+        routine_triaged_count=0,
+    )
+    write_preview_html(digest, args.preview_out)
+    print(
+        f"[OVERFLOW] Prepared batch of {len(matches)} role(s) "
+        f"({len(eligible) - len(matches)} still queued after this batch)."
+    )
+
+    if args.send_live and not args.dry_run:
+        try:
+            gmail = GmailClient()
+            msg_id = gmail.send_digest(sender=cfg.recipient_email, recipient=cfg.recipient_email, digest=digest)
+            print(f"Overflow email sent to {cfg.recipient_email} (Gmail message ID: {msg_id})")
+        except GmailClientError as exc:
+            print(f"[GMAIL OVERFLOW SEND SKIPPED] {exc}")
+            return 1
+
+        sent_fps = [str(r["fingerprint"]) for r in batch]
+        store.mark_overflow_sent(sent_fps, day_uk=day_uk)
+        for r in batch:
+            store.record_seen_job(
+                str(r["fingerprint"]),
+                str(r.get("url") or ""),
+                str(r.get("company") or ""),
+                str(r.get("title") or ""),
+                float(r.get("adjusted_score") or 0.0),
+                str(r.get("verdict") or "APPLY_PRIORITY"),
+                True,
+                day_uk,
+            )
+        store.record_digest_sent_at(now_utc)
     return 0
 
 
@@ -552,6 +724,16 @@ def main() -> int:
     p_run.add_argument("--prep-preview-out", default="output/prep_preview.md")
     p_run.add_argument("--preview-out", default="output/digest_preview.html")
     p_run.set_defaults(func=cmd_run)
+
+    p_drain = sub.add_parser("drain-overflow", help="Send next spaced overflow batch (max 10 roles, >= 2h spacing)")
+    p_drain.add_argument("--dry-run", action="store_true", help="Preview overflow batch without sending or mutating queue")
+    p_drain.add_argument("--send-live", action="store_true", help="Send overflow batch via Gmail API and update queue state")
+    p_drain.add_argument("--with-prep", action="store_true", help="Enable Stage 3 prep doc generation for overflow batch")
+    p_drain.add_argument("--force", action="store_true", help="Bypass minimum 2-hour spacing check")
+    p_drain.add_argument("--profile", default=None, help="Path to candidate profile YAML")
+    p_drain.add_argument("--prep-preview-out", default="output/prep_overflow_preview.md")
+    p_drain.add_argument("--preview-out", default="output/digest_overflow_preview.html")
+    p_drain.set_defaults(func=cmd_drain_overflow)
 
     p_prep = sub.add_parser("prep", help="Run Stage 3 form extraction & prep drafting on explicit job URL(s)")
     p_prep.add_argument("--url", action="append", required=True, help="Job URL to extract (may be repeated)")

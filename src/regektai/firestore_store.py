@@ -35,6 +35,14 @@ class FirestoreStateStore(StateStore):
     def _seen_col(self) -> Any:
         return self._db.collection(f"{self.collection_prefix}_seen_jobs")
 
+    @property
+    def _overflow_col(self) -> Any:
+        return self._db.collection(f"{self.collection_prefix}_overflow_queue")
+
+    @property
+    def _meta_col(self) -> Any:
+        return self._db.collection(f"{self.collection_prefix}_meta")
+
     @staticmethod
     def _doc_id(key: str) -> str:
         return hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
@@ -98,3 +106,43 @@ class FirestoreStateStore(StateStore):
     def count_sent_on_day(self, day_uk: str) -> int:
         docs = self._seen_col.where("sent_in_email", "==", True).where("sent_day_uk", "==", day_uk).stream()
         return sum(1 for _ in docs)
+
+    def enqueue_overflow_job(self, fingerprint: str, payload: dict[str, Any]) -> None:
+        doc_ref = self._overflow_col.document(fingerprint)
+        if doc_ref.get().exists:
+            return
+        data = dict(payload)
+        data["fingerprint"] = fingerprint
+        data["status"] = "pending"
+        data["adjusted_score"] = float(payload.get("adjusted_score", 0.0))
+        data["queued_at_utc"] = datetime.now(timezone.utc).isoformat()
+        doc_ref.set(data, merge=True)
+
+    def list_pending_overflow(self, limit: int = 10) -> list[dict[str, Any]]:
+        docs = self._overflow_col.where("status", "==", "pending").stream()
+        items = [d.to_dict() for d in docs]
+        items.sort(key=lambda x: (-float(x.get("adjusted_score", 0.0)), str(x.get("queued_at_utc", ""))))
+        return items[:limit]
+
+    def mark_overflow_sent(self, fingerprints: list[str], day_uk: str) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        for fp in fingerprints:
+            self._overflow_col.document(fp).set(
+                {"status": "sent", "sent_day_uk": day_uk, "sent_at_utc": now},
+                merge=True,
+            )
+
+    def get_last_digest_sent_at(self) -> datetime | None:
+        doc = self._meta_col.document("digest_state").get()
+        if not doc.exists:
+            return None
+        raw = (doc.to_dict() or {}).get("last_digest_sent_at")
+        if not raw:
+            return None
+        return datetime.fromisoformat(str(raw))
+
+    def record_digest_sent_at(self, dt_utc: datetime) -> None:
+        self._meta_col.document("digest_state").set(
+            {"last_digest_sent_at": dt_utc.astimezone(timezone.utc).isoformat()},
+            merge=True,
+        )

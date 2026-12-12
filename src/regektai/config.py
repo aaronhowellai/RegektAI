@@ -59,6 +59,9 @@ class FilteringConfig(BaseModel):
         ]
     )
     send_if_empty: bool = True
+    max_per_email: int = Field(default=10, ge=1, le=25)
+    min_email_spacing_hours: float = Field(default=2.0, ge=0.0, le=24.0)
+    enable_overflow_queue: bool = True
 
     def compute_slot_cap(self, slot: Literal["morning", "evening"], already_sent_today: int) -> int:
         """Compute exact cap for morning vs. evening run, strictly honouring daily_cap."""
