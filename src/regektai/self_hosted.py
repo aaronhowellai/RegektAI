@@ -1,0 +1,303 @@
+"""Zero-Chrome self-hosted FAANG+ career portal connectors (Google/DeepMind, Amazon, Apple, Netflix).
+
+Uses public JSON APIs and SSR hydration payloads (AF_initDataCallback / __staticRouterHydrationData)
+over plain HTTP GET without headless browsers.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from regektai.form_extractor import DEFAULT_USER_AGENT, strip_html
+from regektai.scorer import RawATSJob
+
+
+def _http_get(url: str, *, timeout: float = 12.0, accept: str = "application/json, text/html;q=0.9") -> str:
+    req = Request(
+        url,
+        headers={
+            "User-Agent": DEFAULT_USER_AGENT,
+            "Accept": accept,
+            "Accept-Language": "en-GB,en;q=0.9",
+        },
+    )
+    with urlopen(req, timeout=timeout) as resp:  # noqa: S310
+        return resp.read().decode("utf-8", errors="ignore")
+
+
+# --- 1. Google & Google DeepMind (AF_initDataCallback ds:1 hydration) ---
+
+
+def parse_google_careers_html(html_body: str, *, vertical: str = "junior_ai") -> list[RawATSJob]:
+    """Parse Google Careers / DeepMind jobs from AF_initDataCallback ds:1 hydration JSON."""
+    jobs: list[RawATSJob] = []
+    for block in re.findall(r"AF_initDataCallback\((.*?)\);</script>", html_body, re.S):
+        if "key: 'ds:1'" not in block[:50] and 'key: "ds:1"' not in block[:50]:
+            continue
+        m = re.search(r"data:(.*),\s*sideChannel:", block, re.S)
+        if not m:
+            continue
+        try:
+            payload = json.loads(m.group(1))
+        except json.JSONDecodeError:
+            continue
+        entries = payload[0] if isinstance(payload, list) and payload and isinstance(payload[0], list) else []
+        for entry in entries:
+            if not isinstance(entry, list) or len(entry) < 11:
+                continue
+            job_id = str(entry[0] or "").strip()
+            title = str(entry[1] or "").strip()
+            if not job_id or not title:
+                continue
+            org = str(entry[7] or "Google").strip() or "Google"
+            company = f"Google ({org})" if org.lower() != "google" else "Google"
+
+            locs: list[str] = []
+            if isinstance(entry[9], list):
+                for loc_item in entry[9]:
+                    if isinstance(loc_item, list) and loc_item and loc_item[0]:
+                        locs.append(str(loc_item[0]).strip())
+            location = ", ".join(dict.fromkeys(locs)) or "London, UK"
+
+            jd_chunks: list[str] = []
+            for idx in (10, 3, 4):
+                field = entry[idx]
+                if isinstance(field, list) and len(field) >= 2 and field[1]:
+                    jd_chunks.append(strip_html(str(field[1])))
+                elif isinstance(field, str) and field.strip():
+                    jd_chunks.append(strip_html(field))
+            jd_text = "\n\n".join(c for c in jd_chunks if c)
+
+            jobs.append(
+                RawATSJob(
+                    company=company,
+                    title=title,
+                    location=location,
+                    url=f"https://www.google.com/about/careers/applications/jobs/results/{job_id}",
+                    vertical=vertical,
+                    ats_source="google_careers",
+                    jd_text=jd_text[:8000],
+                )
+            )
+    return jobs
+
+
+def fetch_google_careers_jobs(
+    *,
+    vertical: str = "junior_ai",
+    queries: tuple[str, ...] = ("Software Engineer", "AI Engineer"),
+    timeout: float = 12.0,
+) -> tuple[list[RawATSJob], str | None]:
+    """Fetch London/UK Google & DeepMind roles via AF_initDataCallback hydration."""
+    jobs: list[RawATSJob] = []
+    seen_urls: set[str] = set()
+    last_err: str | None = None
+    for q in queries:
+        params = urlencode({"location": "London, UK", "q": q})
+        url = f"https://www.google.com/about/careers/applications/jobs/results/?{params}"
+        try:
+            body = _http_get(url, timeout=timeout, accept="text/html")
+            for job in parse_google_careers_html(body, vertical=vertical):
+                if job.url not in seen_urls:
+                    seen_urls.add(job.url)
+                    jobs.append(job)
+        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+            last_err = f"Google Careers ({q}): {exc}"
+    return jobs, last_err if not jobs else None
+
+
+# --- 2. Amazon / AWS (amazon.jobs/en/search.json) ---
+
+
+def parse_amazon_jobs_payload(payload: dict[str, Any], *, vertical: str = "junior_ai") -> list[RawATSJob]:
+    """Parse amazon.jobs/en/search.json response."""
+    jobs: list[RawATSJob] = []
+    for item in payload.get("jobs") or []:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        job_path = str(item.get("job_path") or "").strip()
+        if not title or not job_path:
+            continue
+        url = f"https://www.amazon.jobs{job_path}" if job_path.startswith("/") else job_path
+        loc = str(item.get("normalized_location") or item.get("location") or "United Kingdom").strip()
+        jd_parts = [
+            strip_html(str(item.get("description_short") or "")),
+            strip_html(str(item.get("description") or "")),
+            strip_html(str(item.get("basic_qualifications") or "")),
+            strip_html(str(item.get("preferred_qualifications") or "")),
+        ]
+        jd_text = "\n\n".join(p for p in jd_parts if p)
+        jobs.append(
+            RawATSJob(
+                company="Amazon",
+                title=title,
+                location=loc,
+                url=url,
+                vertical=vertical,
+                ats_source="amazon_jobs",
+                jd_text=jd_text[:8000],
+            )
+        )
+    return jobs
+
+
+def fetch_amazon_jobs(
+    *,
+    vertical: str = "junior_ai",
+    queries: tuple[str, ...] = ("software engineer", "AI engineer"),
+    timeout: float = 12.0,
+) -> tuple[list[RawATSJob], str | None]:
+    """Fetch UK Amazon / AWS roles via amazon.jobs public search JSON API."""
+    jobs: list[RawATSJob] = []
+    seen_urls: set[str] = set()
+    last_err: str | None = None
+    for q in queries:
+        params = urlencode(
+            [
+                ("base_query", q),
+                ("normalized_country_code[]", "GBR"),
+                ("result_limit", "50"),
+                ("sort", "recent"),
+            ]
+        )
+        url = f"https://www.amazon.jobs/en/search.json?{params}"
+        try:
+            payload = json.loads(_http_get(url, timeout=timeout, accept="application/json"))
+            for job in parse_amazon_jobs_payload(payload, vertical=vertical):
+                if job.url not in seen_urls:
+                    seen_urls.add(job.url)
+                    jobs.append(job)
+        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+            last_err = f"Amazon Jobs ({q}): {exc}"
+    return jobs, last_err if not jobs else None
+
+
+# --- 3. Apple (jobs.apple.com __staticRouterHydrationData SSR hydration) ---
+
+
+def parse_apple_jobs_html(html_body: str, *, vertical: str = "junior_ai") -> list[RawATSJob]:
+    """Parse UK Apple jobs from window.__staticRouterHydrationData SSR payload."""
+    m = re.search(r"window\.__staticRouterHydrationData\s*=\s*JSON\.parse\((.*?)\);", html_body, re.S)
+    if not m:
+        return []
+    try:
+        raw_str = json.loads(m.group(1))
+        data = json.loads(raw_str) if isinstance(raw_str, str) else raw_str
+    except json.JSONDecodeError:
+        return []
+
+    loader = (data.get("loaderData") or {}) if isinstance(data, dict) else {}
+    search_block = loader.get("search") or {}
+    results = search_block.get("searchResults") or []
+    jobs: list[RawATSJob] = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("postingTitle") or "").strip()
+        pos_id = str(item.get("positionId") or "").strip()
+        slug = str(item.get("transformedPostingTitle") or "").strip()
+        if not title or not pos_id:
+            continue
+        url = f"https://jobs.apple.com/en-gb/details/{pos_id}/{slug}" if slug else f"https://jobs.apple.com/en-gb/details/{pos_id}"
+        locs: list[str] = []
+        for loc_obj in item.get("locations") or []:
+            if isinstance(loc_obj, dict):
+                name = str(loc_obj.get("name") or loc_obj.get("city") or "").strip()
+                country = str(loc_obj.get("countryName") or "").strip()
+                combined = ", ".join(p for p in (name, country) if p)
+                if combined and combined not in locs:
+                    locs.append(combined)
+        location = "; ".join(locs) or "United Kingdom"
+        team_name = str((item.get("team") or {}).get("teamName") or "").strip()
+        summary = strip_html(str(item.get("jobSummary") or ""))
+        jd_text = f"Team: {team_name}\n\n{summary}".strip() if team_name else summary
+        jobs.append(
+            RawATSJob(
+                company="Apple",
+                title=title,
+                location=location,
+                url=url,
+                vertical=vertical,
+                ats_source="apple_jobs",
+                jd_text=jd_text[:8000],
+            )
+        )
+    return jobs
+
+
+def fetch_apple_jobs(
+    *,
+    vertical: str = "junior_ai",
+    queries: tuple[str, ...] = ("software engineer", "machine learning"),
+    timeout: float = 12.0,
+) -> tuple[list[RawATSJob], str | None]:
+    """Fetch UK Apple roles via SSR __staticRouterHydrationData."""
+    jobs: list[RawATSJob] = []
+    seen_urls: set[str] = set()
+    last_err: str | None = None
+    for q in queries:
+        params = urlencode({"location": "united-kingdom-GBR", "search": q})
+        url = f"https://jobs.apple.com/en-gb/search?{params}"
+        try:
+            body = _http_get(url, timeout=timeout, accept="text/html")
+            for job in parse_apple_jobs_html(body, vertical=vertical):
+                if job.url not in seen_urls:
+                    seen_urls.add(job.url)
+                    jobs.append(job)
+        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+            last_err = f"Apple Jobs ({q}): {exc}"
+    return jobs, last_err if not jobs else None
+
+
+# --- 4. Netflix (explore.jobs.netflix.net Eightfold JSON API) ---
+
+
+def parse_netflix_jobs_payload(payload: dict[str, Any], *, vertical: str = "junior_ai") -> list[RawATSJob]:
+    """Parse Netflix Eightfold /api/apply/v2/jobs JSON payload."""
+    jobs: list[RawATSJob] = []
+    for item in payload.get("positions") or []:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("name") or "").strip()
+        pid = str(item.get("id") or "").strip()
+        url = str(item.get("canonicalPositionUrl") or (f"https://explore.jobs.netflix.net/careers/job/{pid}" if pid else "")).strip()
+        if not title or not url:
+            continue
+        locs = item.get("locations") or []
+        loc = ", ".join(str(x).strip() for x in locs if x) if isinstance(locs, list) and locs else str(item.get("location") or "United Kingdom").strip()
+        dept = str(item.get("department") or "").strip()
+        desc = strip_html(str(item.get("job_description") or ""))
+        jd_text = f"Department: {dept}\n\n{desc}".strip() if dept else desc
+        jobs.append(
+            RawATSJob(
+                company="Netflix",
+                title=title,
+                location=loc,
+                url=url,
+                vertical=vertical,
+                ats_source="netflix_jobs",
+                jd_text=jd_text[:8000],
+            )
+        )
+    return jobs
+
+
+def fetch_netflix_jobs(
+    *,
+    vertical: str = "junior_ai",
+    timeout: float = 12.0,
+) -> tuple[list[RawATSJob], str | None]:
+    """Fetch UK Netflix roles via explore.jobs.netflix.net public JSON API."""
+    params = urlencode({"domain": "netflix.com", "location": "United Kingdom", "query": "engineer", "num": "30"})
+    url = f"https://explore.jobs.netflix.net/api/apply/v2/jobs?{params}"
+    try:
+        payload = json.loads(_http_get(url, timeout=timeout, accept="application/json"))
+        return parse_netflix_jobs_payload(payload, vertical=vertical), None
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+        return [], f"Netflix Jobs: {exc}"

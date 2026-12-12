@@ -135,8 +135,19 @@ def test_source_quality_gates_reject_agencies_boards_and_soft_404s(monkeypatch) 
     assert is_recruitment_agency("Queen Square Recruitment Ltd") is True
     assert is_recruitment_agency("Board Intelligence") is False
 
-    # Dayforce HCM recognised as official ATS (Tier 2)
-    assert classify_apply_url("https://jobs.dayforcehcm.com/en-GB/caciltd/CANDIDATEPORTAL/jobs/3347") == 2
+    # Dayforce HCM & major enterprise/UK/EU ATS platforms recognised as official ATS (Tier 2)
+    for ats_url in (
+        "https://jobs.dayforcehcm.com/en-GB/caciltd/CANDIDATEPORTAL/jobs/3347",
+        "https://ats.rippling.com/rippling/jobs/123",
+        "https://jobs.gem.com/acme/123",
+        "https://cuvva.bamboohr.com/careers/74",
+        "https://app.beapplied.com/apply/abc123",
+        "https://careers.eploy.net/vacancies/123",
+        "https://acme.tribepad.com/members/modules/job/detail.php?record=123",
+        "https://jobs.sap.successfactors.eu/career?jobId=123",
+        "https://fa-abc.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/123",
+    ):
+        assert classify_apply_url(ats_url) == 2, f"Expected Tier 2 ATS for {ats_url}"
 
     # Generic job-board heuristic catches unknown boards while preserving company subdomains
     assert classify_apply_url("https://www.jobilize.com/job/gb-london-python", company="Acme") == 3

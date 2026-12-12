@@ -32,6 +32,7 @@ DEFAULT_GOOGLE_JOBS_QUERIES: tuple[tuple[str, str], ...] = (
 )
 
 OFFICIAL_ATS_DOMAINS: tuple[str, ...] = (
+    # Core public-API startup / scaleup ATS platforms
     "ashbyhq.com",
     "greenhouse.io",
     "lever.co",
@@ -44,8 +45,37 @@ OFFICIAL_ATS_DOMAINS: tuple[str, ...] = (
     "bamboohr.com",
     "breezy.hr",
     "applytojob.com",
+    "ats.rippling.com",
+    "jobs.gem.com",
+    "dover.com",
+    # Global enterprise HCM / ATS suites
     "myworkdayjobs.com",
     "dayforcehcm.com",
+    "successfactors.com",
+    "successfactors.eu",
+    "oraclecloud.com",
+    "taleo.net",
+    "icims.com",
+    "avature.net",
+    "phenompeople.com",
+    "eightfold.ai",
+    "jobvite.com",
+    "ultipro.com",
+    "ukg.com",
+    # UK & European enterprise / scaleup ATS platforms
+    "eploy.net",
+    "tribepad.com",
+    "oleeo.com",
+    "jobtrain.co.uk",
+    "app.beapplied.com",
+    "talosats.com",
+    "hireserve.com",
+    "zohorecruit.eu",
+    "zohorecruit.com",
+    "cezanneondemand.com",
+    "homerun.co",
+    "jobylon.com",
+    "softgarden.io",
 )
 
 WALLED_BOARD_DOMAINS: tuple[str, ...] = (

@@ -1402,6 +1402,53 @@ boards:
     slug: "isio"
     vertical: ai_startup
 
+  # --- Lever EU, Rippling, BambooHR, and FAANG+ Verified UK Sources ---
+  - company: "Opencast"
+    ats: lever
+    slug: "eu:opencast"
+    vertical: previous_job_parity
+
+  - company: "Rippling"
+    ats: rippling
+    slug: "rippling"
+    vertical: ai_startup
+
+  - company: "Cuvva"
+    ats: bamboohr
+    slug: "cuvva"
+    vertical: junior_ai
+
+  - company: "Snowflake"
+    ats: ashby
+    slug: "snowflake"
+    vertical: junior_ai
+
+  - company: "Airbnb"
+    ats: greenhouse
+    slug: "airbnb"
+    vertical: junior_ai
+
+  # --- Self-Hosted FAANG+ Career Portals (Zero-Chrome Public JSON & SSR Hydration) ---
+  - company: "Google & DeepMind"
+    ats: google_careers
+    slug: "google-uk"
+    vertical: junior_ai
+
+  - company: "Amazon"
+    ats: amazon_jobs
+    slug: "amazon-uk"
+    vertical: junior_ai
+
+  - company: "Apple"
+    ats: apple_jobs
+    slug: "apple-uk"
+    vertical: junior_ai
+
+  - company: "Netflix"
+    ats: netflix_jobs
+    slug: "netflix-uk"
+    vertical: junior_ai
+
   # --- Direct-Company Past-Month Web Search (Brave Primary + Serper Graceful Backup; opt-in via API keys) ---
   - company: "Direct Company Careers (UK Web Search)"
     ats: web_search_direct

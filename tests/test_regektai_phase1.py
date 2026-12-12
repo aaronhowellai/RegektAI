@@ -378,10 +378,16 @@ def test_ats_parsers_and_uk_location_filter() -> None:
         "teamtailor",
         "recruitee",
         "personio",
+        "rippling",
+        "bamboohr",
         "hn_hiring",
         "remotive",
         "web_search_direct",
         "google_jobs",
+        "google_careers",
+        "amazon_jobs",
+        "apple_jobs",
+        "netflix_jobs",
     }
 
     b_rec = BoardTarget(company="Bunq", ats="recruitee", slug="bunq", vertical="junior_ai")
@@ -684,7 +690,67 @@ def test_dashboard_api_metrics_endpoint(monkeypatch) -> None:
     data = resp.json()
     assert data["fx_usd_to_gbp"] == 0.78
     assert data["total_boards"] >= 185
-    assert data["total_connectors"] == 13
+    assert data["total_connectors"] == 19
     assert len(data["verticals"]) == 3
     assert sum(r["weight"] for r in data["rubric_weights"]) == 100.0
     assert len(data["ko_penalties"]) >= 4
+
+
+def test_rippling_bamboohr_and_lever_eu_parsers() -> None:
+    from unittest.mock import patch
+    from regektai.crawler import fetch_board_jobs, parse_bamboohr_payload, parse_rippling_payload
+
+    b_rip = BoardTarget(company="Rippling", ats="rippling", slug="rippling", vertical="ai_startup")
+    rip_jobs = parse_rippling_payload(
+        b_rip,
+        [
+            {
+                "uuid": "u-1",
+                "name": "AI Software Engineer",
+                "url": "https://ats.rippling.com/rippling/jobs/u-1",
+                "workLocation": {"label": "London, United Kingdom"},
+            }
+        ],
+        details={"u-1": {"description": {"role": "<p>Build Python and TypeScript AI systems.</p>"}}},
+    )
+    assert len(rip_jobs) == 1
+    assert rip_jobs[0].ats_source == "rippling"
+    assert "Python" in rip_jobs[0].jd_text
+
+    b_bam = BoardTarget(company="Cuvva", ats="bamboohr", slug="cuvva", vertical="junior_ai")
+    bam_jobs = parse_bamboohr_payload(
+        b_bam,
+        [
+            {
+                "id": "74",
+                "jobOpeningName": "Software Engineer",
+                "location": {"city": "Farringdon", "state": "Greater London"},
+                "isRemote": True,
+            }
+        ],
+        details={
+            "74": {
+                "result": {
+                    "jobOpening": {
+                        "jobOpeningShareUrl": "https://cuvva.bamboohr.com/careers/74",
+                        "description": "<p>Python FastAPI backend</p>",
+                    }
+                }
+            }
+        },
+    )
+    assert len(bam_jobs) == 1
+    assert bam_jobs[0].ats_source == "bamboohr"
+    assert "Greater London" in bam_jobs[0].location
+    assert "(Remote)" in bam_jobs[0].location
+
+    b_leu = BoardTarget(company="Opencast", ats="lever", slug="eu:opencast", vertical="previous_job_parity")
+    seen_urls: list[str] = []
+
+    def fake_fetch(url: str, timeout: float = 12.0):
+        seen_urls.append(url)
+        return []
+
+    with patch("regektai.crawler._fetch_json", side_effect=fake_fetch):
+        fetch_board_jobs(b_leu)
+    assert seen_urls == ["https://api.eu.lever.co/v0/postings/opencast?mode=json"]

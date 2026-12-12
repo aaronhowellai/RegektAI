@@ -38,10 +38,16 @@ class BoardTarget(BaseModel):
         "teamtailor",
         "recruitee",
         "personio",
+        "rippling",
+        "bamboohr",
         "hn_hiring",
         "remotive",
         "web_search_direct",
         "google_jobs",
+        "google_careers",
+        "amazon_jobs",
+        "apple_jobs",
+        "netflix_jobs",
     ]
     slug: str
     vertical: Literal["previous_job_parity", "junior_ai", "ai_startup"]
@@ -637,6 +643,176 @@ def _fetch_hn_hiring_jobs(board: BoardTarget, timeout: float) -> list[RawATSJob]
     return parse_hn_hiring_comments(board, comments_res.get("hits") or [], story_id=story_id)
 
 
+def parse_rippling_payload(
+    board: BoardTarget,
+    items: list[dict[str, Any]],
+    details: dict[str, dict[str, Any]] | None = None,
+) -> list[RawATSJob]:
+    """Parse Rippling ATS public JSON job list + optional per-job detail payloads."""
+    details = details or {}
+    jobs: list[RawATSJob] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("name") or "").strip()
+        uid = str(item.get("uuid") or "").strip()
+        url = str(item.get("url") or (f"https://ats.rippling.com/{board.slug}/jobs/{uid}" if uid else "")).strip()
+        if not title or not url:
+            continue
+        wl = item.get("workLocation") or {}
+        loc = str(wl.get("label") or "").strip() if isinstance(wl, dict) else str(wl or "").strip()
+        det = details.get(uid) or {}
+        raw_desc = det.get("description") or item.get("description") or ""
+        if isinstance(raw_desc, dict):
+            jd_parts = [strip_html(str(v)) for v in raw_desc.values() if v]
+            jd = "\n\n".join(p for p in jd_parts if p)
+        else:
+            jd = strip_html(str(raw_desc))
+        jobs.append(
+            RawATSJob(
+                company=board.company,
+                title=title,
+                location=loc or "Unknown",
+                url=url,
+                vertical=board.vertical,
+                ats_source="rippling",
+                jd_text=jd,
+            )
+        )
+    return jobs
+
+
+def _fetch_rippling_jobs(
+    board: BoardTarget,
+    timeout: float,
+    *,
+    profile: CandidateProfile | None = None,
+    allowed_locations: list[str] | None = None,
+) -> list[RawATSJob]:
+    url = f"https://api.rippling.com/platform/api/ats/v1/board/{board.slug}/jobs"
+    items = _fetch_json(url, timeout=timeout)
+    if not isinstance(items, list):
+        return []
+    candidate_items: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("name") or "").strip()
+        if not title:
+            continue
+        wl = item.get("workLocation") or {}
+        loc = str(wl.get("label") or "").strip() if isinstance(wl, dict) else ""
+        if profile is not None and is_excluded_title(title, profile):
+            continue
+        if allowed_locations is not None and not is_uk_or_target_location(loc, allowed_locations):
+            continue
+        candidate_items.append(item)
+
+    details: dict[str, dict[str, Any]] = {}
+    for item in candidate_items[:40]:
+        uid = str(item.get("uuid") or "").strip()
+        if not uid:
+            continue
+        try:
+            details[uid] = _fetch_json(
+                f"https://api.rippling.com/platform/api/ats/v1/board/{board.slug}/jobs/{uid}",
+                timeout=timeout,
+            )
+        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            continue
+    return parse_rippling_payload(board, candidate_items, details)
+
+
+def _format_bamboohr_location(item: dict[str, Any]) -> str:
+    loc_obj = item.get("location") or {}
+    ats_loc = item.get("atsLocation") or {}
+    parts: list[str] = []
+    for src in (loc_obj, ats_loc):
+        if isinstance(src, dict):
+            for k in ("city", "state", "province", "country"):
+                val = str(src.get(k) or "").strip()
+                if val and val not in parts:
+                    parts.append(val)
+    loc = ", ".join(parts)
+    if item.get("isRemote") and "remote" not in loc.lower():
+        loc = f"{loc} (Remote)" if loc else "Remote"
+    return loc or "Unknown"
+
+
+def parse_bamboohr_payload(
+    board: BoardTarget,
+    items: list[dict[str, Any]],
+    details: dict[str, dict[str, Any]] | None = None,
+) -> list[RawATSJob]:
+    """Parse BambooHR public /careers/list + optional /careers/{id}/detail payloads."""
+    details = details or {}
+    jobs: list[RawATSJob] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("jobOpeningName") or "").strip()
+        jid = str(item.get("id") or "").strip()
+        if not title or not jid:
+            continue
+        det = details.get(jid) or {}
+        opening = (det.get("result") or {}).get("jobOpening") if isinstance(det.get("result"), dict) else det
+        if not isinstance(opening, dict):
+            opening = {}
+        url = str(opening.get("jobOpeningShareUrl") or f"https://{board.slug}.bamboohr.com/careers/{jid}").strip()
+        loc = _format_bamboohr_location(item)
+        jd = strip_html(str(opening.get("description") or ""))
+        jobs.append(
+            RawATSJob(
+                company=board.company,
+                title=title,
+                location=loc,
+                url=url,
+                vertical=board.vertical,
+                ats_source="bamboohr",
+                jd_text=jd,
+            )
+        )
+    return jobs
+
+
+def _fetch_bamboohr_jobs(
+    board: BoardTarget,
+    timeout: float,
+    *,
+    profile: CandidateProfile | None = None,
+    allowed_locations: list[str] | None = None,
+) -> list[RawATSJob]:
+    payload = _fetch_json(f"https://{board.slug}.bamboohr.com/careers/list", timeout=timeout)
+    items = (payload.get("result") if isinstance(payload, dict) else []) or []
+    candidate_items: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("jobOpeningName") or "").strip()
+        if not title:
+            continue
+        loc = _format_bamboohr_location(item)
+        if profile is not None and is_excluded_title(title, profile):
+            continue
+        if allowed_locations is not None and not is_uk_or_target_location(loc, allowed_locations):
+            continue
+        candidate_items.append(item)
+
+    details: dict[str, dict[str, Any]] = {}
+    for item in candidate_items[:40]:
+        jid = str(item.get("id") or "").strip()
+        if not jid:
+            continue
+        try:
+            details[jid] = _fetch_json(
+                f"https://{board.slug}.bamboohr.com/careers/{jid}/detail",
+                timeout=timeout,
+            )
+        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            continue
+    return parse_bamboohr_payload(board, candidate_items, details)
+
+
 def fetch_board_jobs(
     board: BoardTarget,
     timeout: float = 12.0,
@@ -653,7 +829,11 @@ def fetch_board_jobs(
             url = f"https://boards-api.greenhouse.io/v1/boards/{board.slug}/jobs?content=true"
             return parse_greenhouse_payload(board, _fetch_json(url, timeout=timeout)), None
         if board.ats == "lever":
-            url = f"https://api.lever.co/v0/postings/{board.slug}?mode=json"
+            if board.slug.startswith("eu:"):
+                eu_slug = board.slug.split(":", 1)[1]
+                url = f"https://api.eu.lever.co/v0/postings/{eu_slug}?mode=json"
+            else:
+                url = f"https://api.lever.co/v0/postings/{board.slug}?mode=json"
             return parse_lever_payload(board, _fetch_json(url, timeout=timeout)), None
         if board.ats == "workable":
             return _fetch_workable_jobs(
@@ -676,6 +856,14 @@ def fetch_board_jobs(
         if board.ats == "personio":
             url = f"https://{board.slug}.jobs.personio.de/xml"
             return parse_personio_xml(board, _fetch_text(url, timeout=timeout)), None
+        if board.ats == "rippling":
+            return _fetch_rippling_jobs(
+                board, timeout=timeout, profile=profile, allowed_locations=allowed_locations
+            ), None
+        if board.ats == "bamboohr":
+            return _fetch_bamboohr_jobs(
+                board, timeout=timeout, profile=profile, allowed_locations=allowed_locations
+            ), None
         if board.ats == "hn_hiring":
             return _fetch_hn_hiring_jobs(board, timeout=timeout), None
         if board.ats == "remotive":
@@ -689,6 +877,22 @@ def fetch_board_jobs(
             from regektai.google_jobs import search_google_jobs
 
             return search_google_jobs(vertical=board.vertical, timeout=timeout)
+        if board.ats == "google_careers":
+            from regektai.self_hosted import fetch_google_careers_jobs
+
+            return fetch_google_careers_jobs(vertical=board.vertical, timeout=timeout)
+        if board.ats == "amazon_jobs":
+            from regektai.self_hosted import fetch_amazon_jobs
+
+            return fetch_amazon_jobs(vertical=board.vertical, timeout=timeout)
+        if board.ats == "apple_jobs":
+            from regektai.self_hosted import fetch_apple_jobs
+
+            return fetch_apple_jobs(vertical=board.vertical, timeout=timeout)
+        if board.ats == "netflix_jobs":
+            from regektai.self_hosted import fetch_netflix_jobs
+
+            return fetch_netflix_jobs(vertical=board.vertical, timeout=timeout)
         return [], f"Unsupported ATS: {board.ats}"
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
         return [], f"{board.company} ({board.ats}:{board.slug}): {exc}"

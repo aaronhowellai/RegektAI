@@ -1,12 +1,12 @@
 # RegektAI
 
-**Status: Live in Production on Google Cloud (`europe-west2`)**, running autonomously **Mon-Fri at 07:30 UK** (~10s live crawl across 268 sources, ~£0.016 per 100 jobs screened).
+**Status: Live in Production on Google Cloud (`europe-west2`)**, running autonomously **daily at 07:30 UK** (~2m live crawl across 290 sources and 19 connectors, ~£0.016 per 100 jobs screened).
 
-Autonomous UK and EMEA-Remote job-search intelligence platform: **268 verified sources across 11 ATS and feed connectors** (`Ashby`, `Greenhouse`, `Lever`, `Workable`, `Pinpoint`, `SmartRecruiters`, `Teamtailor`, `Recruitee`, `Personio`, `HN Who is Hiring`, `Remotive`), deterministic weighted rubric scoring (`0-100`, gate `>= 70.0`), a Pareto-benchmarked **OpenAI Responses API (`gpt-6-luna:low`)** lead verifier with automatic **OpenRouter (`meta/muse-ember:low`) circuit-breaker failover**, **Stage 3 zero-Chrome GraphQL/REST/HTTP application form extraction & consolidated Google Doc prep**, **fail-safe Gmail auto-triage**, **Cloud Firestore** deduplication, **responsive HTML email digests** (Light & Dark Mode), and a **read-only React + TypeScript telemetry dashboard** backed by FastAPI.
+Autonomous UK and EMEA-Remote job-search intelligence platform: **290 verified sources across 19 ATS, self-hosted FAANG+, and search connectors** (`Ashby`, `Greenhouse`, `Lever` US/EU, `Workable`, `Pinpoint`, `SmartRecruiters`, `Teamtailor`, `Recruitee`, `Personio`, `Rippling`, `BambooHR`, `Google & DeepMind`, `Amazon`, `Apple`, `Netflix`, `HN Who is Hiring`, `Remotive`, `Brave/Serper Direct`, `SerpApi Google Jobs` 2-hop), deterministic weighted rubric scoring (`0-100`, gate `>= 70.0`), a Pareto-benchmarked **OpenAI Responses API (`gpt-6-luna:low`)** lead verifier with automatic **OpenRouter (`meta/muse-ember:low`) circuit-breaker failover**, **Stage 3 zero-Chrome GraphQL/REST/HTTP application form extraction & consolidated Google Doc prep**, **fail-safe Gmail auto-triage**, **Cloud Firestore** deduplication, **responsive HTML email digests** (Light & Dark Mode), and a **read-only React + TypeScript telemetry dashboard** backed by FastAPI.
 
 ## Telemetry Dashboard
 
-A read-only React + TypeScript telemetry dashboard (`dashboard/`) served over a FastAPI backend (`src/regektai/dashboard_api.py`) that surfaces live pipeline economics, source coverage across 268 boards, deterministic rubric weights, knock-out rules, and 6-model Pareto evaluation results with zero hardcoded UI metrics.
+A read-only React + TypeScript telemetry dashboard (`dashboard/`) served over a FastAPI backend (`src/regektai/dashboard_api.py`) that surfaces live pipeline economics, source coverage across 290 boards, deterministic rubric weights, knock-out rules, and 6-model Pareto evaluation results with zero hardcoded UI metrics.
 
 ### Overview & Source Coverage
 Live KPI cards (cost per 100 jobs with live ECB `USD -> GBP` FX conversion and currency switcher, sources monitored, average score, and screening pass rate), breakdown across the three target verticals (`Previous-Job-Parity`, `Early-Career UK`, `AI-Native Startups`), and distribution across all 11 ATS and feed connectors with an expandable `View companies` drawer.
@@ -65,7 +65,7 @@ pytest -q
 regekt run --dry-run --offline --force
 open output/digest_preview.html
 
-# Run a live 268-source UK/EMEA-Remote crawl dry-run (no email sent)
+# Run a live 290-source UK/EMEA-Remote crawl dry-run (no email sent)
 regekt run --live-crawl --dry-run --force
 ```
 
