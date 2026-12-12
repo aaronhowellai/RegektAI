@@ -79,11 +79,11 @@ gcloud run jobs deploy "${JOB_NAME}" \
   --set-env-vars="${ENV_VARS}" \
   --set-secrets="${SECRETS}"
 
-echo "=== 6. Scheduling weekday UK morning trigger (07:30 Mon-Fri Europe/London) ==="
+echo "=== 6. Scheduling daily UK morning trigger (07:30 daily Europe/London) ==="
 RUN_URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/${JOB_NAME}:run"
 
 SCHED_NAME="regektai-every-other-day-uk"
-CRON="30 7 * * 1-5"
+CRON="30 7 * * *"
 # Omit containerOverrides so roles/run.invoker (run.jobs.run) suffices;
 # Dockerfile CMD already runs ["run", "--live-crawl", "--send-live"] with default --slot=morning.
 BODY='{}'

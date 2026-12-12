@@ -335,7 +335,7 @@ def _query_serpapi_google_jobs(
     location: str,
     *,
     api_key: str,
-    chips: str = "date_posted:week",
+    chips: str = "date_posted:month",
     timeout: float = 12.0,
 ) -> list[dict[str, Any]]:
     params = urlencode(
@@ -363,7 +363,7 @@ def search_google_jobs(
     *,
     vertical: str = "ai_startup",
     queries: tuple[tuple[str, str], ...] = DEFAULT_GOOGLE_JOBS_QUERIES,
-    chips: str = "date_posted:week",
+    chips: str = "date_posted:month",
     enable_second_hop: bool = True,
     max_second_hop_fetches: int = 20,
     timeout: float = 12.0,

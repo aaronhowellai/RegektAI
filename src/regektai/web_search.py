@@ -167,16 +167,24 @@ def is_direct_company_url(url: str) -> bool:
     return True
 
 
+def _rolling_brave_freshness(days: int = 60) -> str:
+    """Return a Brave Search custom date-range freshness value (YYYY-MM-DDtoYYYY-MM-DD) for the past N days."""
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(days=days)
+    return f"{start.isoformat()}to{today.isoformat()}"
+
+
 def _query_brave(
     query: str,
     *,
     api_key: str,
     count: int = 20,
     offset: int = 0,
-    freshness: str = "pm",
+    freshness: str | None = None,
     timeout: float = 10.0,
 ) -> list[SearchHit]:
-    params_dict: dict[str, Any] = {"q": query, "freshness": freshness, "country": "GB", "count": count}
+    effective_freshness = freshness or _rolling_brave_freshness(60)
+    params_dict: dict[str, Any] = {"q": query, "freshness": effective_freshness, "country": "GB", "count": count}
     if offset > 0:
         params_dict["offset"] = offset
     params = urlencode(params_dict)
@@ -210,7 +218,7 @@ def _query_serper(
     *,
     api_key: str,
     count: int = 20,
-    tbs: str = "qdr:m",
+    tbs: str = "qdr:m2",
     timeout: float = 10.0,
 ) -> list[SearchHit]:
     payload = json.dumps({"q": query, "gl": "gb", "tbs": tbs, "num": count}).encode("utf-8")
@@ -262,7 +270,7 @@ def _extract_jobposting_jsonld(html_body: str) -> dict[str, Any] | None:
     return None
 
 
-def _is_fresh_date(date_str: str | None, max_age_days: int = 31) -> bool:
+def _is_fresh_date(date_str: str | None, max_age_days: int = 62) -> bool:
     if not date_str:
         return True
     m = re.search(r"(\d{4}-\d{2}-\d{2})", str(date_str))

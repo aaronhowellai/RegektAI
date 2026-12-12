@@ -26,7 +26,7 @@ DAY_INDEX_TO_NAME: dict[int, DayName] = {
 
 class ScheduleConfig(BaseModel):
     enabled: bool = True
-    active_days: list[DayName] = Field(default_factory=lambda: ["Mon", "Tue", "Wed", "Thu", "Fri"])
+    active_days: list[DayName] = Field(default_factory=lambda: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
     run_times_uk: list[str] = Field(default_factory=lambda: ["07:30"])
     rest_until: date | None = None
 
@@ -58,7 +58,7 @@ class FilteringConfig(BaseModel):
             "United Kingdom Remote",
         ]
     )
-    send_if_empty: bool = False
+    send_if_empty: bool = True
 
     def compute_slot_cap(self, slot: Literal["morning", "evening"], already_sent_today: int) -> int:
         """Compute exact cap for morning vs. evening run, strictly honouring daily_cap."""
@@ -177,6 +177,8 @@ def load_config(path: str | Path) -> RegektConfig:
         raw.setdefault("storage", {})["backend"] = env_backend
     if env_prep := os.getenv("REGEKTAI_ENABLE_APPLICATION_PREP"):
         raw.setdefault("application_prep", {})["enabled"] = env_prep.strip().lower() in ("1", "true", "yes")
+    if env_empty := os.getenv("REGEKTAI_SEND_IF_EMPTY"):
+        raw.setdefault("filtering", {})["send_if_empty"] = env_empty.strip().lower() in ("1", "true", "yes")
     return RegektConfig.model_validate(raw)
 
 
