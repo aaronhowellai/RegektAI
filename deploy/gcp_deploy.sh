@@ -49,6 +49,11 @@ done
 echo "=== 4. Building container image via Cloud Build ==="
 gcloud builds submit --tag "${IMAGE}" --project="${PROJECT_ID}" .
 
+echo "=== 4b. Syncing local private config/CV/prep secrets (idempotent SHA-256 check) ==="
+if [ -x "./deploy/sync_secrets.sh" ]; then
+  PROJECT_ID="${PROJECT_ID}" ./deploy/sync_secrets.sh
+fi
+
 echo "=== 5. Deploying Cloud Run Job (${JOB_NAME}) ==="
 ENABLE_APPLICATION_PREP="${ENABLE_APPLICATION_PREP:-false}"
 ENV_VARS="REGEKTAI_STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},REGEKTAI_RECIPIENT_NAME=${RECIPIENT_NAME},REGEKTAI_RECIPIENT_EMAIL=${RECIPIENT_EMAIL},REGEKTAI_ENABLE_APPLICATION_PREP=${ENABLE_APPLICATION_PREP}"

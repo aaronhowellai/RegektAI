@@ -113,7 +113,10 @@ def test_search_google_jobs_dedups_and_marks_remote(monkeypatch) -> None:
             ],
         },
     ]
-    with patch("regektai.google_jobs._query_serpapi_google_jobs", return_value=sample_cards):
+    with (
+        patch("regektai.google_jobs._query_serpapi_google_jobs", return_value=sample_cards),
+        patch("regektai.google_jobs.verify_live_job_url", return_value=(True, "https://clearwatt.co.uk/careers/3", "ok")),
+    ):
         jobs, err = search_google_jobs(queries=(("AI Engineer", "London, UK"), ("Python", "London, UK")))
 
     assert err is None
@@ -122,3 +125,72 @@ def test_search_google_jobs_dedups_and_marks_remote(monkeypatch) -> None:
     assert jobs[0].location == "London, UK (Remote)"
     assert jobs[0].url == "https://clearwatt.co.uk/careers/3"
     assert jobs[0].ats_source == "google_jobs"
+
+
+def test_source_quality_gates_reject_agencies_boards_and_soft_404s(monkeypatch) -> None:
+    from regektai.google_jobs import is_recruitment_agency, verify_live_job_url
+
+    # Recruitment agencies rejected
+    assert is_recruitment_agency("Noir Careers") is True
+    assert is_recruitment_agency("Queen Square Recruitment Ltd") is True
+    assert is_recruitment_agency("Board Intelligence") is False
+
+    # Dayforce HCM recognised as official ATS (Tier 2)
+    assert classify_apply_url("https://jobs.dayforcehcm.com/en-GB/caciltd/CANDIDATEPORTAL/jobs/3347") == 2
+
+    # Generic job-board heuristic catches unknown boards while preserving company subdomains
+    assert classify_apply_url("https://www.jobilize.com/job/gb-london-python", company="Acme") == 3
+    assert classify_apply_url("https://randomcareerportal.co.uk/jobs/123", company="Acme") == 3
+    assert classify_apply_url("https://jobs.gsk.com/en/job/452760/ai-engineer", company="GSK") == 1
+
+    # Soft-404 HTML rejected
+    with patch(
+        "regektai.google_jobs._fetch_board_page",
+        return_value=("https://acme.co.uk/careers/999", "<html><body><h1>Job not found</h1></body></html>"),
+    ):
+        ok, _url, reason = verify_live_job_url("https://acme.co.uk/careers/999", company="Acme")
+    assert ok is False
+    assert "Soft-404" in reason
+
+    # Redirect to bare /careers/ index rejected
+    with patch(
+        "regektai.google_jobs._fetch_board_page",
+        return_value=("https://acme.co.uk/careers/", "<html><body>All roles</body></html>"),
+    ):
+        ok2, _url2, reason2 = verify_live_job_url("https://acme.co.uk/careers/expired-role", company="Acme")
+    assert ok2 is False
+    assert "index" in reason2
+
+    # Redirect to nested aggregator rejected
+    with patch(
+        "regektai.google_jobs._fetch_board_page",
+        return_value=("https://www.jobilize.com/job/123", "<html><body>Apply</body></html>"),
+    ):
+        ok3, _url3, reason3 = verify_live_job_url("https://acme.co.uk/careers/123", company="Acme")
+    assert ok3 is False
+    assert "aggregator" in reason3
+
+    # Unresolved Tier 3/4 cards and recruitment agencies dropped by search_google_jobs
+    monkeypatch.setenv("SERPAPI_API_KEY", "fake-key")
+    junk_cards = [
+        {
+            "title": "Graduate Developer",
+            "company_name": "Noir Careers",
+            "location": "London",
+            "description": "Python",
+            "apply_options": [{"link": "https://www.jobilize.com/job/123"}],
+        },
+        {
+            "title": "Full-Stack Developer",
+            "company_name": "Real Startup",
+            "location": "London",
+            "description": "Python",
+            "apply_options": [{"link": "https://uk.jooble.org/rjdp/123"}],
+        },
+    ]
+    with (
+        patch("regektai.google_jobs._query_serpapi_google_jobs", return_value=junk_cards),
+        patch("regektai.google_jobs._robots_allows", return_value=False),
+    ):
+        jobs, _err = search_google_jobs(queries=(("Python", "London"),))
+    assert jobs == []

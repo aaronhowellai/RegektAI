@@ -110,6 +110,7 @@ BLOCKED_DOMAINS: tuple[str, ...] = (
     "recruitee.com",
     "personio.de",
     "myworkdayjobs.com",
+    "dayforcehcm.com",
     "icims.com",
     "taleo.net",
     "bamboohr.com",

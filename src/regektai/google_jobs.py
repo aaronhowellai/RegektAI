@@ -45,6 +45,7 @@ OFFICIAL_ATS_DOMAINS: tuple[str, ...] = (
     "breezy.hr",
     "applytojob.com",
     "myworkdayjobs.com",
+    "dayforcehcm.com",
 )
 
 WALLED_BOARD_DOMAINS: tuple[str, ...] = (
@@ -99,6 +100,7 @@ KNOWN_AGGREGATOR_DOMAINS: tuple[str, ...] = (
     "roboticsjobs.co.uk",
     "medicaltechnologyjobs.co.uk",
     "jobleads.com",
+    "jobilize.com",
     "studysmarter.co.uk",
     "gravityer.com",
     "jobs24.co.uk",
@@ -163,6 +165,64 @@ APPLY_ANCHOR_RE = re.compile(
 
 HREF_RE = re.compile(r'<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
 
+# Heuristic for unknown third-party job boards whose domain name contains job/career board keywords
+GENERIC_JOB_BOARD_HOST_RE = re.compile(
+    r"(?:^|\.)(?:[a-z0-9-]*(?:job|jobs|career|careers|hiring|vacancy|vacancies|recruit|talent|work|apply)[a-z0-9-]*)\.[a-z]{2,}(?:\.[a-z]{2})?$",
+    re.IGNORECASE,
+)
+
+# Recruitment / staffing agency company names (not direct employers)
+RECRUITMENT_AGENCY_RE = re.compile(
+    r"\b(?:recruitment|recruiting|staffing|resourcing|headhunting|talent\s+solutions|noir\s+careers|search\s*&\s*selection|executive\s+search)\b",
+    re.IGNORECASE,
+)
+
+# Soft-404 / expired job posting signals on live destination pages
+SOFT_404_MARKERS: tuple[str, ...] = (
+    "job not found",
+    "position not found",
+    "page not found",
+    "404 not found",
+    "this job has expired",
+    "job has expired",
+    "job is no longer available",
+    "no longer available",
+    "no longer accepting applications",
+    "position has been filled",
+    "role has been filled",
+    "posting has closed",
+    "sorry, this job",
+)
+
+
+def is_recruitment_agency(company: str) -> bool:
+    """Return True if the listed company name looks like a third-party recruitment agency."""
+    return bool(RECRUITMENT_AGENCY_RE.search(company or ""))
+
+
+def _is_generic_board_host(host: str, company: str = "") -> bool:
+    """Detect unknown job-board domains (e.g. jobilize.com) while allowing company subdomains like jobs.gsk.com."""
+    h = host.lower().lstrip("www.")
+    parts = h.split(".")
+    # Allow official company subdomains like jobs.gsk.com or careers.monzo.com when root matches company
+    root = parts[-3] if len(parts) >= 3 and parts[-2] in ("co", "org", "ac", "gov") else (parts[-2] if len(parts) >= 2 else h)
+    comp_tokens = _company_tokens(company) if company else []
+    if comp_tokens and any(tok in root for tok in comp_tokens):
+        return False
+    # If the root domain itself contains generic job-board keywords (jobilize, jobleads, etc.), treat as Tier 3 board
+    return bool(re.search(r"(?:job|career|hiring|vacanc|recruit|talent)", root, re.IGNORECASE))
+
+
+def _looks_like_bare_index_path(url: str) -> bool:
+    """Return True if a URL redirected to a bare homepage or generic /jobs/ /careers/ index."""
+    path = (urlparse(url).path or "").strip("/")
+    if not path:
+        return True
+    parts = [p.lower() for p in path.split("/") if p]
+    if len(parts) == 1 and parts[0] in ("jobs", "job", "careers", "career", "vacancies", "search", "en", "uk", "gb"):
+        return True
+    return False
+
 
 def _host_matches(host: str, domains: tuple[str, ...]) -> bool:
     h = host.lower().lstrip("www.")
@@ -189,7 +249,7 @@ def clean_apply_url(url: str) -> str:
     return urlunparse((parsed.scheme, parsed.netloc, parsed.path, "", clean_query, ""))
 
 
-def classify_apply_url(url: str) -> int:
+def classify_apply_url(url: str, company: str = "") -> int:
     """Rank an apply URL: 1=direct company site, 2=official ATS, 3=non-walled board, 4=walled/ignored."""
     parsed = urlparse(url)
     host = parsed.netloc.lower().lstrip("www.")
@@ -201,7 +261,42 @@ def classify_apply_url(url: str) -> int:
         return 4
     if _host_matches(host, KNOWN_AGGREGATOR_DOMAINS):
         return 3
+    if _is_generic_board_host(host, company=company):
+        return 3
     return 1
+
+
+def verify_live_job_url(url: str, company: str = "", *, timeout: float = 8.0) -> tuple[bool, str, str]:
+    """Verify a resolved apply URL is live (HTTP 200), not a soft-404/expired role, and not an aggregator redirect.
+
+    Returns (is_valid, final_clean_url, reason).
+    """
+    try:
+        final_url, body = _fetch_board_page(url, timeout=timeout)
+    except HTTPError as exc:
+        if exc.code in (404, 410):
+            return False, url, f"HTTP {exc.code} (dead posting)"
+        if exc.code >= 500:
+            return False, url, f"HTTP {exc.code} (server error)"
+        # 403/429 WAF on a known official ATS or verified company site: fail-open only for official ATS
+        if classify_apply_url(url, company=company) == 2:
+            return True, url, f"ATS HTTP {exc.code} (assumed live)"
+        return False, url, f"HTTP {exc.code} (blocked/unverifiable)"
+    except (URLError, TimeoutError, OSError) as exc:
+        return False, url, f"Network error ({exc})"
+
+    final_clean = clean_apply_url(final_url) or url
+    final_tier = classify_apply_url(final_clean, company=company)
+    if final_tier >= 3:
+        return False, final_clean, f"Redirected to aggregator/board (tier {final_tier})"
+    if _looks_like_bare_index_path(final_clean):
+        return False, final_clean, "Redirected to bare homepage or careers index (soft-404)"
+
+    low = (body or "").lower()
+    for marker in SOFT_404_MARKERS:
+        if marker in low:
+            return False, final_clean, f"Soft-404 / expired marker: {marker!r}"
+    return True, final_clean, "ok"
 
 
 def _company_tokens(company: str) -> list[str]:
@@ -262,7 +357,7 @@ def _extract_second_hop_url(board_url: str, html_body: str, company: str) -> str
         host = urlparse(abs_url).netloc.lower().lstrip("www.")
         if host == board_host or host.endswith(f".{board_host}"):
             continue
-        tier = classify_apply_url(abs_url)
+        tier = classify_apply_url(abs_url, company=company)
         if tier >= 3:
             continue
         label = re.sub(r"<[^>]+>", " ", raw_label).strip()
@@ -301,7 +396,7 @@ def resolve_apply_url(
         cleaned = clean_apply_url(str(opt.get("link") or ""))
         if not cleaned:
             continue
-        ranked.append((classify_apply_url(cleaned), cleaned))
+        ranked.append((classify_apply_url(cleaned, company=company), cleaned))
 
     if not ranked:
         return "", 4
@@ -319,11 +414,11 @@ def resolve_apply_url(
             if _robots_allows(best_url, timeout=min(5.0, timeout)):
                 final_url, body = _fetch_board_page(best_url, timeout=timeout)
                 final_clean = clean_apply_url(final_url)
-                if final_clean and classify_apply_url(final_clean) <= 2:
-                    return final_clean, classify_apply_url(final_clean)
+                if final_clean and classify_apply_url(final_clean, company=company) <= 2:
+                    return final_clean, classify_apply_url(final_clean, company=company)
                 unwrapped = _extract_second_hop_url(final_clean or best_url, body, company)
                 if unwrapped:
-                    return unwrapped, classify_apply_url(unwrapped)
+                    return unwrapped, classify_apply_url(unwrapped, company=company)
         except (HTTPError, URLError, TimeoutError, OSError):
             pass
 
@@ -365,6 +460,8 @@ def search_google_jobs(
     queries: tuple[tuple[str, str], ...] = DEFAULT_GOOGLE_JOBS_QUERIES,
     chips: str = "date_posted:month",
     enable_second_hop: bool = True,
+    require_direct_or_ats: bool = True,
+    verify_live_links: bool = True,
     max_second_hop_fetches: int = 20,
     timeout: float = 12.0,
 ) -> tuple[list[RawATSJob], str | None]:
@@ -408,8 +505,13 @@ def search_google_jobs(
     second_hop_budget = max_second_hop_fetches
     work_items: list[tuple[dict[str, Any], bool]] = []
     for card in raw_cards:
+        company = str(card.get("company_name") or "").strip()
         opts = card.get("apply_options") or []
-        tiers = [classify_apply_url(clean_apply_url(str(o.get("link") or ""))) for o in opts if isinstance(o, dict)]
+        tiers = [
+            classify_apply_url(clean_apply_url(str(o.get("link") or "")), company=company)
+            for o in opts
+            if isinstance(o, dict)
+        ]
         needs_hop2 = bool(tiers) and min(tiers) == 3
         allow_hop2 = enable_second_hop and needs_hop2 and second_hop_budget > 0
         if allow_hop2:
@@ -424,16 +526,25 @@ def search_google_jobs(
         ext = card.get("detected_extensions") or {}
         if ext.get("work_from_home") and "remote" not in location.lower():
             location = f"{location} (Remote)"
-        url, _tier = resolve_apply_url(
+        url, tier = resolve_apply_url(
             card.get("apply_options") or [],
             company,
             enable_second_hop=allow_hop2,
             timeout=min(8.0, timeout),
         )
         if not url:
-            url = clean_apply_url(str(card.get("share_link") or ""))
-        if not url:
             return None
+        if require_direct_or_ats and tier > 2:
+            return None
+        # Only drop recruitment-agency-named companies if they didn't resolve to a direct company/ATS URL
+        # (internal engineering roles at recruitment firms pass through to Stage 2b LLM judge).
+        if is_recruitment_agency(company) and tier >= 3:
+            return None
+        if verify_live_links:
+            is_live, final_url, _reason = verify_live_job_url(url, company=company, timeout=min(8.0, timeout))
+            if not is_live:
+                return None
+            url = final_url
         jd = str(card.get("description") or "").strip()
         return RawATSJob(
             company=company,
