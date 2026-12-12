@@ -320,7 +320,7 @@ def fetch_sitemap_careers_jobs(
     sitemap_url = f"https://{host}/sitemap.xml"
     try:
         root_xml = _http_get_text(sitemap_url, timeout=timeout)
-    except (HTTPError, URLError, TimeoutError, OSError) as exc:
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
         return [], f"{company} (sitemap_careers:{host}): {exc}"
 
     role_urls, child_sitemaps = parse_sitemap_urls(root_xml)
@@ -331,19 +331,23 @@ def fetch_sitemap_careers_jobs(
             key=lambda u: 0 if any(k in u.lower() for k in ("career", "job", "role", "page")) else 1,
         )
         for child_url in prioritized[:MAX_CHILD_SITEMAPS]:
+            if not child_url.startswith(("http://", "https://")):
+                child_url = f"https://{child_url.lstrip('/')}"
             try:
                 child_xml = _http_get_text(child_url, timeout=timeout)
                 child_roles, _ = parse_sitemap_urls(child_xml)
                 role_urls.extend(child_roles)
-            except (HTTPError, URLError, TimeoutError, OSError):
+            except (HTTPError, URLError, TimeoutError, OSError, ValueError):
                 continue
 
     deduped_urls = list(dict.fromkeys(role_urls))[:max_pages]
     jobs: list[RawATSJob] = []
     for role_url in deduped_urls:
+        if not role_url.startswith(("http://", "https://")):
+            role_url = f"https://{role_url.lstrip('/')}"
         try:
             page_html = _http_get_text(role_url, timeout=timeout)
-        except (HTTPError, URLError, TimeoutError, OSError):
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError):
             continue
         parsed = parse_career_page_html(
             company=company,
