@@ -48,6 +48,7 @@ class BoardTarget(BaseModel):
         "amazon_jobs",
         "apple_jobs",
         "netflix_jobs",
+        "sitemap_careers",
     ]
     slug: str
     vertical: Literal["previous_job_parity", "junior_ai", "ai_startup"]
@@ -893,6 +894,15 @@ def fetch_board_jobs(
             from regektai.self_hosted import fetch_netflix_jobs
 
             return fetch_netflix_jobs(vertical=board.vertical, timeout=timeout)
+        if board.ats == "sitemap_careers":
+            from regektai.sitemap_careers import fetch_sitemap_careers_jobs
+
+            return fetch_sitemap_careers_jobs(
+                company=board.company,
+                domain=board.slug,
+                vertical=board.vertical,
+                timeout=timeout,
+            )
         return [], f"Unsupported ATS: {board.ats}"
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
         return [], f"{board.company} ({board.ats}:{board.slug}): {exc}"

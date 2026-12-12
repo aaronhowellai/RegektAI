@@ -388,6 +388,7 @@ def test_ats_parsers_and_uk_location_filter() -> None:
         "amazon_jobs",
         "apple_jobs",
         "netflix_jobs",
+        "sitemap_careers",
     }
 
     b_rec = BoardTarget(company="Bunq", ats="recruitee", slug="bunq", vertical="junior_ai")
@@ -690,7 +691,7 @@ def test_dashboard_api_metrics_endpoint(monkeypatch) -> None:
     data = resp.json()
     assert data["fx_usd_to_gbp"] == 0.78
     assert data["total_boards"] >= 185
-    assert data["total_connectors"] == 19
+    assert data["total_connectors"] == 20
     assert len(data["verticals"]) == 3
     assert sum(r["weight"] for r in data["rubric_weights"]) == 100.0
     assert len(data["ko_penalties"]) >= 4

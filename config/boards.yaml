@@ -1,5 +1,5 @@
-# Curated 3-Vertical UK ATS Board & Curated Feed Registry (280 VERIFIED PUBLIC ENDPOINTS — ZERO 404s)
-# Supported connectors: ashby, greenhouse, lever, workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, hn_hiring, remotive, web_search_direct
+# Curated 3-Vertical UK ATS Board & Curated Feed Registry (530 VERIFIED PUBLIC ENDPOINTS - ZERO 404s)
+# Supported connectors (20): ashby, greenhouse, lever (US/EU), workable, pinpoint, smartrecruiters, teamtailor, recruitee, personio, rippling, bamboohr, google_careers, amazon_jobs, apple_jobs, netflix_jobs, hn_hiring, remotive, web_search_direct, google_jobs, sitemap_careers
 # Verticals: previous_job_parity (AI & automation / workflow), junior_ai (early-career / grad), ai_startup (AI-native product eng)
 
 boards:
@@ -2609,3 +2609,60 @@ boards:
     ats: teamtailor
     slug: "axmed"
     vertical: ai_startup
+
+  # --- Self-Hosted Startup Sitemaps (/sitemap.xml -> /careers/*) ---
+  - company: "BIOS Health"
+    ats: sitemap_careers
+    slug: "bios.health"
+    vertical: ai_startup
+
+  - company: "Cortile"
+    ats: sitemap_careers
+    slug: "cortile.com"
+    vertical: ai_startup
+
+  - company: "Crimson"
+    ats: sitemap_careers
+    slug: "crimson.law"
+    vertical: ai_startup
+
+  - company: "DealHub"
+    ats: sitemap_careers
+    slug: "dealhub.io"
+    vertical: ai_startup
+
+  - company: "Heidi Health"
+    ats: sitemap_careers
+    slug: "heidihealth.com"
+    vertical: ai_startup
+
+  - company: "Hexa"
+    ats: sitemap_careers
+    slug: "hexaagents.com"
+    vertical: ai_startup
+
+  - company: "NewsCatcher"
+    ats: sitemap_careers
+    slug: "newscatcherapi.com"
+    vertical: ai_startup
+
+  - company: "QuestDB"
+    ats: sitemap_careers
+    slug: "questdb.com"
+    vertical: ai_startup
+
+  - company: "Revnu"
+    ats: sitemap_careers
+    slug: "revnu.com"
+    vertical: ai_startup
+
+  - company: "Seal"
+    ats: sitemap_careers
+    slug: "seal.run"
+    vertical: ai_startup
+
+  - company: "Signatur Biosciences"
+    ats: sitemap_careers
+    slug: "signatur.bio"
+    vertical: ai_startup
+
