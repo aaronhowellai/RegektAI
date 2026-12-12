@@ -32,12 +32,12 @@ SEARCH_SITE_EXCLUSIONS = (
     "-site:glassdoor.co.uk -site:targetjobs.co.uk"
 )
 
-# Default UK/EMEA query vectors targeting direct company career pages (past month)
+# Default UK/EMEA query vectors targeting direct company career pages (past 2 months)
 DEFAULT_DIRECT_QUERIES: tuple[str, ...] = (
-    f'("AI Engineer" OR "GenAI Engineer" OR "LLM Engineer") ("London" OR "Bristol" OR "UK Remote") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
-    f'("Full Stack Engineer" OR "Software Engineer") ("Python" AND ("React" OR "TypeScript")) ("London" OR "Bristol") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
-    f'("Product Engineer" OR "Automation Engineer") ("Python" OR "FastAPI" OR "TypeScript") ("London" OR "Bristol" OR "Cambridge") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
-    f'("Junior Software Engineer" OR "Graduate Software Engineer" OR "Associate Software Engineer" OR "Software Engineer") ("Python" OR "TypeScript") ("London" OR "Bristol" OR "UK") -Senior -Staff -Principal -Lead -Manager (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
+    f'("AI Engineer" OR "GenAI Engineer" OR "LLM Engineer" OR "Forward Deployed Engineer" OR "Member of Technical Staff") ("London" OR "Bristol" OR "UK Remote") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
+    f'("Full Stack Engineer" OR "Backend Engineer" OR "Python Engineer" OR "TypeScript Engineer" OR "Software Developer") ("Python" OR "TypeScript") ("London" OR "Bristol") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
+    f'("Product Engineer" OR "Design Engineer" OR "Automation Engineer" OR "Solutions Engineer") ("Python" OR "FastAPI" OR "TypeScript" OR "React") ("London" OR "Bristol" OR "Cambridge") (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
+    f'("Junior Software Engineer" OR "Graduate Software Engineer" OR "Associate Software Engineer" OR "Software Developer" OR "Python Developer") ("Python" OR "TypeScript") ("London" OR "Bristol" OR "UK") -Senior -Staff -Principal -Lead -Manager (inurl:careers OR inurl:jobs) {SEARCH_SITE_EXCLUSIONS}',
 )
 
 # Domains to exclude: job boards, aggregators, recruitment agencies, social sites, and hosted ATS

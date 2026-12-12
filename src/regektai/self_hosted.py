@@ -90,7 +90,7 @@ def parse_google_careers_html(html_body: str, *, vertical: str = "junior_ai") ->
 def fetch_google_careers_jobs(
     *,
     vertical: str = "junior_ai",
-    queries: tuple[str, ...] = ("Software Engineer", "AI Engineer"),
+    queries: tuple[str, ...] = ("Software Engineer", "AI Engineer", "Solutions Engineer"),
     timeout: float = 12.0,
 ) -> tuple[list[RawATSJob], str | None]:
     """Fetch London/UK Google & DeepMind roles via AF_initDataCallback hydration."""
@@ -150,7 +150,7 @@ def parse_amazon_jobs_payload(payload: dict[str, Any], *, vertical: str = "junio
 def fetch_amazon_jobs(
     *,
     vertical: str = "junior_ai",
-    queries: tuple[str, ...] = ("software engineer", "AI engineer"),
+    queries: tuple[str, ...] = ("software development engineer", "AI engineer"),
     timeout: float = 12.0,
 ) -> tuple[list[RawATSJob], str | None]:
     """Fetch UK Amazon / AWS roles via amazon.jobs public search JSON API."""

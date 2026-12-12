@@ -23,12 +23,13 @@ from urllib.robotparser import RobotFileParser
 from regektai.form_extractor import DEFAULT_USER_AGENT, WAF_OR_CLOSED_MARKERS
 from regektai.scorer import RawATSJob
 
-# 4 UK queries/run = ~88 SerpApi calls/month on Mon-Fri schedule (well inside 250/month free tier)
+# 5 UK queries/run = ~150 SerpApi calls/month on daily 7-day schedule (inside 250/month free tier)
 DEFAULT_GOOGLE_JOBS_QUERIES: tuple[tuple[str, str], ...] = (
-    ("AI Engineer OR GenAI Engineer OR LLM Engineer", "London, England, United Kingdom"),
-    ("Junior Software Engineer OR Graduate Software Engineer Python TypeScript", "London, England, United Kingdom"),
-    ("Full Stack Engineer OR Product Engineer Python React TypeScript", "London, England, United Kingdom"),
-    ("Software Engineer OR AI Engineer Python TypeScript", "Bristol, England, United Kingdom"),
+    ("AI Engineer OR GenAI Engineer OR LLM Engineer OR Forward Deployed Engineer", "London, England, United Kingdom"),
+    ("Junior Software Engineer OR Graduate Software Engineer OR Software Developer Python TypeScript", "London, England, United Kingdom"),
+    ("Full Stack Engineer OR Backend Engineer OR Python Engineer OR TypeScript Engineer", "London, England, United Kingdom"),
+    ("Product Engineer OR Design Engineer OR Member of Technical Staff OR AI Solutions Engineer", "London, England, United Kingdom"),
+    ("Software Engineer OR Software Developer OR Python Engineer OR AI Engineer", "Bristol, England, United Kingdom"),
 )
 
 OFFICIAL_ATS_DOMAINS: tuple[str, ...] = (
