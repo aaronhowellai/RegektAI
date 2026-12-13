@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
+from regektai.models import format_posted_age, parse_utc_datetime, validate_https_url
 from regektai.theme import DEFAULT_EMAIL_TOKENS, EmailDesignTokens
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -25,7 +27,22 @@ class DigestMatchItem(BaseModel):
     yoe_requirement_read: str = ""
     one_line_fit_reason: str = ""
     tech_stack: str = ""
-    false_positive_kos: list[str] = []
+    false_positive_kos: list[str] = Field(default_factory=list)
+    posted_at: datetime | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _check_url(cls, value: str) -> str:
+        return validate_https_url(value)
+
+    @field_validator("posted_at", mode="before")
+    @classmethod
+    def _check_posted_at(cls, value: Any) -> datetime | None:
+        return parse_utc_datetime(value)
+
+    def posted_age_label(self, now_utc: datetime | None = None) -> str:
+        """Return compact relative posting age (e.g. '3h ago', '1d ago') or empty string."""
+        return format_posted_age(self.posted_at, now_utc)
 
 
 class DigestSkipItem(BaseModel):
@@ -81,10 +98,14 @@ def render_apple_digest(
     critical_alerts: list[dict[str, Any]] | None = None,
     routine_triaged_count: int = 0,
     tokens: EmailDesignTokens | None = None,
+    now_utc: datetime | None = None,
 ) -> RenderedDigest:
     """Render Apple-inspired HTML email (design-tokenised) and plain-text fallback."""
     critical_alerts = critical_alerts or []
     active_tokens = tokens or DEFAULT_EMAIL_TOKENS
+    for item in matches:
+        validate_https_url(item.url)
+    ref_now = parse_utc_datetime(now_utc) if now_utc is not None else datetime.now(timezone.utc)
     subject = _build_subject(matches, active_tokens)
     preheader = _build_preheader(matches)
 
@@ -108,6 +129,7 @@ def render_apple_digest(
         skips=skips,
         critical_alerts=critical_alerts,
         routine_triaged_count=routine_triaged_count,
+        now_utc=ref_now,
     )
 
     lines = [f"Hi {recipient_name},", ""]
@@ -117,7 +139,9 @@ def render_apple_digest(
         lines.append("Use the link(s) below to view the role(s) in detail and apply directly.")
         lines.append("")
         for m in matches:
-            lines.append(f"{m.title} – {m.company}, {m.location}")
+            age_label = m.posted_age_label(ref_now)
+            age_suffix = f" ({age_label})" if age_label else ""
+            lines.append(f"{m.title} – {m.company}, {m.location}{age_suffix}")
             if m.tech_stack:
                 lines.append(f"  {m.tech_stack}")
             lines.append(f"  {m.url}")

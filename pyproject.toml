@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "regektai"
-version = "0.1.0"
+version = "0.3.0"
 description = "Autonomous ATS rubric scorer, LLM false-KO verifier, fail-safe Gmail triage, and Apple-style digest mailer."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +13,7 @@ dependencies = [
     "pyyaml>=6.0",
     "jinja2>=3.1",
     "google-genai>=1.0",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
@@ -35,7 +36,6 @@ eval = [
 dashboard = [
     "fastapi>=0.115",
     "uvicorn>=0.32",
-    "httpx>=0.27",
 ]
 dev = [
     "pytest>=8.0",

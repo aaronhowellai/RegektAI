@@ -14,14 +14,21 @@ import json
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
-from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
 from regektai.form_extractor import DEFAULT_USER_AGENT, WAF_OR_CLOSED_MARKERS
-from regektai.scorer import RawATSJob
+from regektai.http_transport import (
+    HttpStatusError,
+    HttpTransport,
+    HttpTransportError,
+    SSRFBlockedError,
+    redact_url_secrets,
+)
+from regektai.models import RawATSJob, is_valid_https_url, parse_utc_datetime
 
 # 5 UK queries/run = ~150 SerpApi calls/month on daily 7-day schedule (inside 250/month free tier)
 DEFAULT_GOOGLE_JOBS_QUERIES: tuple[tuple[str, str], ...] = (
@@ -297,13 +304,30 @@ def classify_apply_url(url: str, company: str = "") -> int:
     return 1
 
 
-def verify_live_job_url(url: str, company: str = "", *, timeout: float = 8.0) -> tuple[bool, str, str]:
+def verify_live_job_url(
+    url: str,
+    company: str = "",
+    *,
+    timeout: float = 8.0,
+    transport: HttpTransport | None = None,
+) -> tuple[bool, str, str]:
     """Verify a resolved apply URL is live (HTTP 200), not a soft-404/expired role, and not an aggregator redirect.
 
     Returns (is_valid, final_clean_url, reason).
     """
     try:
-        final_url, body = _fetch_board_page(url, timeout=timeout)
+        if transport is not None:
+            final_url, body = _fetch_board_page(url, timeout=timeout, transport=transport)
+        else:
+            final_url, body = _fetch_board_page(url, timeout=timeout)
+    except HttpStatusError as exc:
+        if exc.status_code in (404, 410):
+            return False, url, f"HTTP {exc.status_code} (dead posting)"
+        if exc.status_code >= 500:
+            return False, url, f"HTTP {exc.status_code} (server error)"
+        if classify_apply_url(url, company=company) == 2:
+            return True, url, f"ATS HTTP {exc.status_code} (assumed live)"
+        return False, url, f"HTTP {exc.status_code} (blocked/unverifiable)"
     except HTTPError as exc:
         if exc.code in (404, 410):
             return False, url, f"HTTP {exc.code} (dead posting)"
@@ -313,8 +337,8 @@ def verify_live_job_url(url: str, company: str = "", *, timeout: float = 8.0) ->
         if classify_apply_url(url, company=company) == 2:
             return True, url, f"ATS HTTP {exc.code} (assumed live)"
         return False, url, f"HTTP {exc.code} (blocked/unverifiable)"
-    except (URLError, TimeoutError, OSError) as exc:
-        return False, url, f"Network error ({exc})"
+    except (HttpTransportError, URLError, TimeoutError, OSError) as exc:
+        return False, url, f"Network error ({redact_url_secrets(str(exc))})"
 
     final_clean = clean_apply_url(final_url) or url
     final_tier = classify_apply_url(final_clean, company=company)
@@ -335,35 +359,52 @@ def _company_tokens(company: str) -> list[str]:
     return [tok for tok in re.findall(r"[a-z0-9]{3,}", clean)]
 
 
-def _robots_allows(url: str, *, timeout: float = 5.0) -> bool:
+def _robots_allows(
+    url: str,
+    *,
+    timeout: float = 5.0,
+    transport: HttpTransport | None = None,
+) -> bool:
     parsed = urlparse(url)
-    robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        return False
+    robots_url = f"https://{parsed.netloc}/robots.txt"
     rp = RobotFileParser()
+    headers = {"User-Agent": DEFAULT_USER_AGENT}
     try:
-        req = Request(robots_url, headers={"User-Agent": DEFAULT_USER_AGENT})
-        with urlopen(req, timeout=timeout) as resp:  # noqa: S310
-            text = resp.read().decode("utf-8", errors="ignore")
+        if transport is not None:
+            text = transport.get_text(robots_url, headers=headers, timeout=timeout)
+        else:
+            with HttpTransport() as client:
+                text = client.get_text(robots_url, headers=headers, timeout=timeout)
         rp.parse(text.splitlines())
         return rp.can_fetch(DEFAULT_USER_AGENT, url)
-    except (HTTPError, URLError, TimeoutError, OSError):
+    except SSRFBlockedError:
+        # Fail closed when target host is SSRF-blocked
+        return False
+    except (HttpTransportError, HTTPError, URLError, TimeoutError, OSError):
         # If robots.txt is missing/unreachable, default to polite allow for a single GET
         return True
 
 
-def _fetch_board_page(url: str, *, timeout: float = 8.0) -> tuple[str, str]:
+def _fetch_board_page(
+    url: str,
+    *,
+    timeout: float = 8.0,
+    transport: HttpTransport | None = None,
+) -> tuple[str, str]:
     """Fetch a non-walled board page, returning (final_url, html_body)."""
-    req = Request(
-        url,
-        headers={
-            "User-Agent": DEFAULT_USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "en-GB,en;q=0.9",
-        },
-    )
-    with urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        final_url = resp.geturl()
-        body = resp.read(250_000).decode("utf-8", errors="ignore")
-    return final_url, body
+    headers = {
+        "User-Agent": DEFAULT_USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-GB,en;q=0.9",
+    }
+    if transport is not None:
+        resp = transport.get(url, headers=headers, timeout=timeout, raise_for_status=True)
+    else:
+        with HttpTransport() as client:
+            resp = client.get(url, headers=headers, timeout=timeout, raise_for_status=True)
+    return resp.url, resp.text[:250_000]
 
 
 def _extract_second_hop_url(board_url: str, html_body: str, company: str) -> str | None:
@@ -383,7 +424,7 @@ def _extract_second_hop_url(board_url: str, html_body: str, company: str) -> str
         if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
             continue
         abs_url = clean_apply_url(urljoin(board_url, href))
-        if not abs_url:
+        if not abs_url or not is_valid_https_url(abs_url):
             continue
         host = urlparse(abs_url).netloc.lower().lstrip("www.")
         if host == board_host or host.endswith(f".{board_host}"):
@@ -418,6 +459,7 @@ def resolve_apply_url(
     *,
     enable_second_hop: bool = True,
     timeout: float = 8.0,
+    transport: HttpTransport | None = None,
 ) -> tuple[str, int]:
     """Resolve the cleanest direct company or official ATS apply URL from SerpApi apply_options."""
     ranked: list[tuple[int, str]] = []
@@ -425,7 +467,7 @@ def resolve_apply_url(
         if not isinstance(opt, dict):
             continue
         cleaned = clean_apply_url(str(opt.get("link") or ""))
-        if not cleaned:
+        if not cleaned or not is_valid_https_url(cleaned):
             continue
         ranked.append((classify_apply_url(cleaned, company=company), cleaned))
 
@@ -442,15 +484,23 @@ def resolve_apply_url(
     # Hop 2: Try unwrapping a single non-walled Tier 3 board link (never scrape Tier 4 walled boards)
     if best_tier == 3:
         try:
-            if _robots_allows(best_url, timeout=min(5.0, timeout)):
-                final_url, body = _fetch_board_page(best_url, timeout=timeout)
+            robots_ok = (
+                _robots_allows(best_url, timeout=min(5.0, timeout), transport=transport)
+                if transport is not None
+                else _robots_allows(best_url, timeout=min(5.0, timeout))
+            )
+            if robots_ok:
+                if transport is not None:
+                    final_url, body = _fetch_board_page(best_url, timeout=timeout, transport=transport)
+                else:
+                    final_url, body = _fetch_board_page(best_url, timeout=timeout)
                 final_clean = clean_apply_url(final_url)
                 if final_clean and classify_apply_url(final_clean, company=company) <= 2:
                     return final_clean, classify_apply_url(final_clean, company=company)
                 unwrapped = _extract_second_hop_url(final_clean or best_url, body, company)
                 if unwrapped:
                     return unwrapped, classify_apply_url(unwrapped, company=company)
-        except (HTTPError, URLError, TimeoutError, OSError):
+        except (HttpTransportError, HTTPError, URLError, TimeoutError, OSError):
             pass
 
     return best_url, best_tier
@@ -463,6 +513,7 @@ def _query_serpapi_google_jobs(
     api_key: str,
     chips: str = "date_posted:month",
     timeout: float = 12.0,
+    transport: HttpTransport | None = None,
 ) -> list[dict[str, Any]]:
     params = urlencode(
         {
@@ -476,12 +527,16 @@ def _query_serpapi_google_jobs(
         }
     )
     url = f"https://serpapi.com/search.json?{params}"
-    req = Request(url, headers={"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT})
-    with urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-    if data.get("error"):
-        raise URLError(str(data["error"]))
-    results = data.get("jobs_results") or []
+    headers = {"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT}
+    if transport is not None:
+        data = transport.get_json(url, headers=headers, timeout=timeout)
+    else:
+        with HttpTransport() as client:
+            data = client.get_json(url, headers=headers, timeout=timeout)
+    if isinstance(data, dict) and data.get("error"):
+        err_text = redact_url_secrets(str(data["error"])).replace(api_key, "REDACTED")
+        raise HttpTransportError(err_text)
+    results = (data.get("jobs_results") if isinstance(data, dict) else []) or []
     return [r for r in results if isinstance(r, dict)]
 
 
@@ -495,6 +550,8 @@ def search_google_jobs(
     verify_live_links: bool = True,
     max_second_hop_fetches: int = 20,
     timeout: float = 12.0,
+    now_utc: datetime | None = None,
+    transport: HttpTransport | None = None,
 ) -> tuple[list[RawATSJob], str | None]:
     """Query SerpApi Google Jobs and resolve each card to its cleanest company/ATS apply URL."""
     api_key = os.getenv("SERPAPI_API_KEY", "").strip()
@@ -507,15 +564,26 @@ def search_google_jobs(
 
     for query, location in queries:
         try:
-            cards = _query_serpapi_google_jobs(
-                query,
-                location,
-                api_key=api_key,
-                chips=chips,
-                timeout=timeout,
-            )
-        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
-            last_err = f"SerpApi Google Jobs failed ({exc})"
+            if transport is not None:
+                cards = _query_serpapi_google_jobs(
+                    query,
+                    location,
+                    api_key=api_key,
+                    chips=chips,
+                    timeout=timeout,
+                    transport=transport,
+                )
+            else:
+                cards = _query_serpapi_google_jobs(
+                    query,
+                    location,
+                    api_key=api_key,
+                    chips=chips,
+                    timeout=timeout,
+                )
+        except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+            sanitized = redact_url_secrets(str(exc)).replace(api_key, "REDACTED")
+            last_err = f"SerpApi Google Jobs failed ({sanitized})"
             continue
 
         for card in cards:
@@ -549,21 +617,33 @@ def search_google_jobs(
             second_hop_budget -= 1
         work_items.append((card, allow_hop2))
 
+    ref_now = parse_utc_datetime(now_utc) if now_utc is not None else datetime.now(timezone.utc)
+
     def _build_job(item: tuple[dict[str, Any], bool]) -> RawATSJob | None:
         card, allow_hop2 = item
         title = str(card.get("title") or "").strip()
         company = str(card.get("company_name") or "").strip()
         location = str(card.get("location") or "United Kingdom").strip()
-        ext = card.get("detected_extensions") or {}
+        raw_ext = card.get("detected_extensions")
+        ext = raw_ext if isinstance(raw_ext, dict) else {}
         if ext.get("work_from_home") and "remote" not in location.lower():
             location = f"{location} (Remote)"
-        url, tier = resolve_apply_url(
-            card.get("apply_options") or [],
-            company,
-            enable_second_hop=allow_hop2,
-            timeout=min(8.0, timeout),
-        )
-        if not url:
+        if transport is not None:
+            url, tier = resolve_apply_url(
+                card.get("apply_options") or [],
+                company,
+                enable_second_hop=allow_hop2,
+                timeout=min(8.0, timeout),
+                transport=transport,
+            )
+        else:
+            url, tier = resolve_apply_url(
+                card.get("apply_options") or [],
+                company,
+                enable_second_hop=allow_hop2,
+                timeout=min(8.0, timeout),
+            )
+        if not url or not is_valid_https_url(url):
             return None
         if require_direct_or_ats and tier > 2:
             return None
@@ -572,11 +652,19 @@ def search_google_jobs(
         if is_recruitment_agency(company) and tier >= 3:
             return None
         if verify_live_links:
-            is_live, final_url, _reason = verify_live_job_url(url, company=company, timeout=min(8.0, timeout))
-            if not is_live:
+            if transport is not None:
+                is_live, final_url, _reason = verify_live_job_url(
+                    url, company=company, timeout=min(8.0, timeout), transport=transport
+                )
+            else:
+                is_live, final_url, _reason = verify_live_job_url(
+                    url, company=company, timeout=min(8.0, timeout)
+                )
+            if not is_live or not is_valid_https_url(final_url):
                 return None
             url = final_url
         jd = str(card.get("description") or "").strip()
+        posted_at = parse_utc_datetime(ext.get("posted_at"), now_utc=ref_now)
         return RawATSJob(
             company=company,
             title=title,
@@ -585,6 +673,7 @@ def search_google_jobs(
             vertical=vertical,
             jd_text=jd[:8000],
             ats_source="google_jobs",
+            posted_at=posted_at,
         )
 
     jobs: list[RawATSJob] = []

@@ -17,12 +17,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
-from urllib.request import Request, urlopen
 
 from pydantic import BaseModel
 
 from regektai.form_extractor import DEFAULT_USER_AGENT, WAF_OR_CLOSED_MARKERS, strip_html
-from regektai.scorer import RawATSJob
+from regektai.http_transport import HttpTransport, HttpTransportError, redact_url_secrets
+from regektai.models import RawATSJob, is_valid_https_url
 
 # Concise inline -site: exclusions appended to search queries so aggregators don't crowd out direct company pages
 # (Brave Web Search limit: 600 chars / 75 words per query)
@@ -164,9 +164,9 @@ class SearchHit(BaseModel):
 
 def is_direct_company_url(url: str) -> bool:
     """Return True only if the URL looks like a specific direct company career/job page (not a job board)."""
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    if not is_valid_https_url(url):
         return False
+    parsed = urlparse(url)
     host = parsed.netloc.lower().lstrip("www.")
     if any(host == b or host.endswith(f".{b}") or (b.endswith(".") and b in host) for b in BLOCKED_DOMAINS):
         return False
@@ -198,6 +198,7 @@ def _query_brave(
     offset: int = 0,
     freshness: str | None = None,
     timeout: float = 10.0,
+    transport: HttpTransport | None = None,
 ) -> list[SearchHit]:
     effective_freshness = freshness or _rolling_brave_freshness(60)
     params_dict: dict[str, Any] = {"q": query, "freshness": effective_freshness, "country": "GB", "count": count}
@@ -205,17 +206,16 @@ def _query_brave(
         params_dict["offset"] = offset
     params = urlencode(params_dict)
     url = f"https://api.search.brave.com/res/v1/web/search?{params}"
-    req = Request(
-        url,
-        headers={
-            "Accept": "application/json",
-            "X-Subscription-Token": api_key,
-            "User-Agent": DEFAULT_USER_AGENT,
-        },
-        method="GET",
-    )
-    with urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    headers = {
+        "Accept": "application/json",
+        "X-Subscription-Token": api_key,
+        "User-Agent": DEFAULT_USER_AGENT,
+    }
+    if transport is not None:
+        data = transport.get_json(url, headers=headers, timeout=timeout)
+    else:
+        with HttpTransport() as client:
+            data = client.get_json(url, headers=headers, timeout=timeout)
     results = ((data.get("web") or {}).get("results")) or []
     return [
         SearchHit(
@@ -236,20 +236,19 @@ def _query_serper(
     count: int = 20,
     tbs: str = "qdr:m2",
     timeout: float = 10.0,
+    transport: HttpTransport | None = None,
 ) -> list[SearchHit]:
-    payload = json.dumps({"q": query, "gl": "gb", "tbs": tbs, "num": count}).encode("utf-8")
-    req = Request(
-        "https://google.serper.dev/search",
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "X-API-KEY": api_key,
-            "User-Agent": DEFAULT_USER_AGENT,
-        },
-        method="POST",
-    )
-    with urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    payload = {"q": query, "gl": "gb", "tbs": tbs, "num": count}
+    headers = {
+        "Content-Type": "application/json",
+        "X-API-KEY": api_key,
+        "User-Agent": DEFAULT_USER_AGENT,
+    }
+    if transport is not None:
+        data = transport.post_json("https://google.serper.dev/search", payload, headers=headers, timeout=timeout)
+    else:
+        with HttpTransport() as client:
+            data = client.post_json("https://google.serper.dev/search", payload, headers=headers, timeout=timeout)
     results = data.get("organic") or []
     return [
         SearchHit(
@@ -305,13 +304,19 @@ def _infer_company_from_host(url: str) -> str:
     return base.replace("-", " ").title()
 
 
-def _fetch_html(url: str, timeout: float = 10.0) -> tuple[int, str]:
-    req = Request(url, headers={"User-Agent": DEFAULT_USER_AGENT, "Accept": "text/html,*/*"}, method="GET")
-    try:
-        with urlopen(req, timeout=timeout) as resp:  # noqa: S310
-            return int(resp.status), resp.read().decode("utf-8", errors="ignore")
-    except HTTPError as exc:
-        return int(exc.code), ""
+def _fetch_html(
+    url: str,
+    timeout: float = 10.0,
+    *,
+    transport: HttpTransport | None = None,
+) -> tuple[int, str]:
+    headers = {"User-Agent": DEFAULT_USER_AGENT, "Accept": "text/html,*/*"}
+    if transport is not None:
+        resp = transport.get(url, headers=headers, timeout=timeout, raise_for_status=False)
+    else:
+        with HttpTransport() as client:
+            resp = client.get(url, headers=headers, timeout=timeout, raise_for_status=False)
+    return int(resp.status_code), resp.text if resp.status_code < 400 else ""
 
 
 def verify_and_parse_company_job(
@@ -320,11 +325,17 @@ def verify_and_parse_company_job(
     vertical: str,
     timeout: float = 10.0,
     max_age_days: int = 14,
+    transport: HttpTransport | None = None,
 ) -> RawATSJob | None:
     """Fetch a candidate direct-company URL and return a RawATSJob only if verified as a live job page."""
+    if not is_valid_https_url(hit.url):
+        return None
     try:
-        status, body = _fetch_html(hit.url, timeout=timeout)
-    except (URLError, TimeoutError, OSError):
+        if transport is not None:
+            status, body = _fetch_html(hit.url, timeout=timeout, transport=transport)
+        else:
+            status, body = _fetch_html(hit.url, timeout=timeout)
+    except (HttpTransportError, URLError, TimeoutError, OSError):
         return None
     if status != 200 or not body:
         return None
@@ -405,6 +416,7 @@ def search_direct_company_jobs(
     pages_per_query: int = 2,
     max_pages_to_verify: int = 40,
     request_delay_s: float = 1.1,
+    transport: HttpTransport | None = None,
 ) -> tuple[list[RawATSJob], str | None]:
     """Run past-month UK search via Brave (primary, paginated) with graceful failover to Serper (backup)."""
     import time
@@ -428,26 +440,43 @@ def search_direct_company_jobs(
                     time.sleep(request_delay_s)
                 brave_calls += 1
                 try:
-                    page_hits = _query_brave(
-                        q,
-                        api_key=brave_key,
-                        count=count_per_page,
-                        offset=offset,
-                        timeout=timeout,
-                    )
-                except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+                    if transport is not None:
+                        page_hits = _query_brave(
+                            q,
+                            api_key=brave_key,
+                            count=count_per_page,
+                            offset=offset,
+                            timeout=timeout,
+                            transport=transport,
+                        )
+                    else:
+                        page_hits = _query_brave(
+                            q,
+                            api_key=brave_key,
+                            count=count_per_page,
+                            offset=offset,
+                            timeout=timeout,
+                        )
+                except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
                     brave_tripped = True
-                    last_err = f"Brave primary failed ({exc}); failing over to Serper backup"
+                    msg = redact_url_secrets(str(exc)).replace(brave_key, "REDACTED")
+                    last_err = f"Brave primary failed ({msg}); failing over to Serper backup"
                     break
                 batch.extend(page_hits)
                 if len(page_hits) < count_per_page:
                     break
         if not batch and serper_key:
             try:
-                batch = _query_serper(q, api_key=serper_key, count=count_per_page, timeout=timeout)
+                if transport is not None:
+                    batch = _query_serper(
+                        q, api_key=serper_key, count=count_per_page, timeout=timeout, transport=transport
+                    )
+                else:
+                    batch = _query_serper(q, api_key=serper_key, count=count_per_page, timeout=timeout)
                 last_err = None
-            except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
-                last_err = f"Serper backup failed ({exc})"
+            except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+                msg = redact_url_secrets(str(exc)).replace(serper_key, "REDACTED")
+                last_err = f"Serper backup failed ({msg})"
 
         for h in batch:
             norm_url = h.url.split("#")[0].rstrip("/")
@@ -458,11 +487,13 @@ def search_direct_company_jobs(
     candidates = hits[:max_pages_to_verify]
     verified_jobs: list[RawATSJob] = []
     if candidates:
+        def _verify_one(h: SearchHit) -> RawATSJob | None:
+            if transport is not None:
+                return verify_and_parse_company_job(h, vertical=vertical, timeout=timeout, transport=transport)
+            return verify_and_parse_company_job(h, vertical=vertical, timeout=timeout)
+
         with ThreadPoolExecutor(max_workers=min(8, len(candidates))) as pool:
-            for job in pool.map(
-                lambda h: verify_and_parse_company_job(h, vertical=vertical, timeout=timeout),
-                candidates,
-            ):
+            for job in pool.map(_verify_one, candidates):
                 if job is not None:
                     verified_jobs.append(job)
 

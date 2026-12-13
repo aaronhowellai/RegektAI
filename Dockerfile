@@ -16,8 +16,8 @@ COPY config/candidate_profile.example.yaml ./config/candidate_profile.example.ya
 
 RUN pip install --upgrade pip && pip install ".[openai,gmail,gcp]"
 
-# Run as non-root user
-RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+# Run as non-root user (keep /app root-owned and read-only; runtime temp writes go to /tmp)
+RUN useradd --create-home --shell /bin/bash appuser
 USER appuser
 
 ENTRYPOINT ["regekt"]

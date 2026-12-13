@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import re
-from pydantic import BaseModel
 
+from regektai.models import JobCandidate, RawATSJob, compute_surface_score
 from regektai.profile import CandidateProfile
-from regektai.verifier import JobCandidate
 
 RUBRIC_WEIGHTS: dict[str, float] = {
     "core_skills": 55.0,
@@ -22,18 +21,6 @@ KO_PENALTIES: dict[str, float] = {
     "Security Clearance": 35.0,
     "Non-Target Location": 35.0,
 }
-
-
-class RawATSJob(BaseModel):
-    """Normalised job posting returned by any ATS board connector."""
-
-    company: str
-    title: str
-    location: str
-    url: str
-    vertical: str
-    ats_source: str
-    jd_text: str
 
 
 NON_UK_COUNTRY_RE = re.compile(
@@ -188,4 +175,6 @@ def score_raw_job(job: RawATSJob, profile: CandidateProfile) -> JobCandidate:
         regex_ko_flags="; ".join(ko_flags) if ko_flags else "None",
         regex_ko_evidence=" | ".join(ko_evidence),
         matched_skills=tech_stack_str,
+        ats_source=job.ats_source,
+        posted_at=job.posted_at,
     )

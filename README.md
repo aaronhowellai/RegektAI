@@ -61,8 +61,8 @@ Real digest delivered directly to inbox from `regektai-job` in `europe-west2` af
   - `asyncio` and `ProcessPoolExecutor` are intentionally avoided: official GCP/Google API SDKs and stdlib `urllib` are synchronous, and Stage 2a regex scoring takes under 50ms total, so multithreading gives full I/O parallelism without async ecosystem glue or multiprocessing IPC overhead. Rate-limited pagination (Brave's 1 req/sec limit) and final Firestore/Gmail/Drive writes remain deliberately sequential to keep state transitions race-free.
 - **Serverless Compute (GCP Cloud Run Jobs):** Chosen instead of always-on VMs because Cloud Run Jobs runs custom Docker containers on demand as managed, automated, scalable serverless batch compute (scaling up to `2 vCPU / 2Gi RAM` to maximise crawl and verification volume across 1,515 sources, then scaling straight to zero between runs so total operating cost stays around `£0.50 - £1.00/month`).
 - **Managed Cron Scheduling (GCP Cloud Scheduler):** Acts as managed cron jobs in `Europe/London` with built-in OAuth authentication and retry backoff (zero VM or crontab maintenance):
-  - `regektai-every-other-day-uk` (`30 7 * * *`): triggers `regektai-job` daily at 07:30 UK.
-  - `regektai-overflow-drain` (`0 */2 * * *`): triggers `regektai-drain-job` every 2 hours to send spaced overflow batches (max 10 roles/email, zero minimum, `>= 2h` spacing).
+  - `regektai-daily-uk` (`30 7 * * *`): triggers `regektai-job` daily at 07:30 UK.
+  - `regektai-overflow-drain` (`45 9-23 * * *`): triggers `regektai-drain-job` hourly at :45 from 09:45 to 23:45 UK (clean 00:00-08:59 blackout avoiding the 07:30 main run) to send spaced overflow batches (max 10 roles/email, zero minimum, `>= 2h` spacing with 5m grace window).
 
 ## Quickstart (Local Development)
 

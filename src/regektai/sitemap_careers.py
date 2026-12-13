@@ -16,10 +16,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
 
 from regektai.form_extractor import DEFAULT_USER_AGENT, WAF_OR_CLOSED_MARKERS
-from regektai.scorer import RawATSJob
+from regektai.http_transport import ExpectedKind, HttpTransport, HttpTransportError, redact_url_secrets
+from regektai.models import RawATSJob, is_valid_https_url, parse_utc_datetime
 
 # Matches specific role pages under /careers/<slug>, /jobs/<slug>, /open-roles/<slug>, etc.
 CAREER_ROLE_PATH_RE = re.compile(
@@ -71,17 +71,52 @@ SITEMAP_MAX_AGE_DAYS = 180
 MAX_ROLE_PAGES_PER_DOMAIN = 15
 MAX_CHILD_SITEMAPS = 4
 
+# Tie-breaker preferring engineering/AI role slugs when sitemap <lastmod> values match or are absent
+ENGINEERING_SLUG_RE = re.compile(
+    r"\b(?:engineer|engineering|developer|swe|software|backend|frontend|fullstack|"
+    r"full\s+stack|ai|ml|llm|genai|machine\s+learning|devops|sre|python|typescript|"
+    r"react|automation|platform|infrastructure|mlops|technical\s+staff|data\s+scientist)\b",
+    re.IGNORECASE,
+)
 
-def _http_get_text(url: str, *, timeout: float = 10.0) -> str:
-    req = Request(
-        url,
-        headers={
-            "User-Agent": DEFAULT_USER_AGENT,
-            "Accept": "application/xml, text/xml, text/html;q=0.9, */*;q=0.8",
-        },
-    )
-    with urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        return resp.read().decode("utf-8", errors="replace")
+
+def _normalize_host(host: str) -> str:
+    """Normalize a hostname for exact-host / subdomain comparison (strips leading www.)."""
+    cleaned = host.strip().lower().rstrip(".")
+    if cleaned.startswith("www."):
+        cleaned = cleaned[4:]
+    return cleaned
+
+
+def is_same_or_subdomain_url(url: str, base_domain: str) -> bool:
+    """Return True only if url is a valid https:// URL on base_domain or a strict subdomain of it.
+
+    Normalizes leading www. on both sides and refuses cross-domain PSL siblings (e.g. evil.co.uk vs acme.co.uk).
+    """
+    if not is_valid_https_url(url):
+        return False
+    target_host = _normalize_host(urlparse(url).hostname or "")
+    base_host = _normalize_host(base_domain)
+    if not target_host or not base_host:
+        return False
+    return target_host == base_host or target_host.endswith("." + base_host)
+
+
+def _http_get_text(
+    url: str,
+    *,
+    timeout: float = 10.0,
+    transport: HttpTransport | None = None,
+    expected_kind: ExpectedKind | None = None,
+) -> str:
+    headers = {
+        "User-Agent": DEFAULT_USER_AGENT,
+        "Accept": "application/xml, text/xml, text/html;q=0.9, */*;q=0.8",
+    }
+    if transport is not None:
+        return transport.get_text(url, headers=headers, timeout=timeout, expected_kind=expected_kind)
+    with HttpTransport() as client:
+        return client.get_text(url, headers=headers, timeout=timeout, expected_kind=expected_kind)
 
 
 def is_career_role_url(url: str) -> bool:
@@ -103,32 +138,44 @@ def is_career_role_url(url: str) -> bool:
     return True
 
 
-def _is_fresh_lastmod(lastmod: str | None, *, max_age_days: int = SITEMAP_MAX_AGE_DAYS) -> bool:
+def _is_fresh_lastmod(
+    lastmod: str | None,
+    *,
+    max_age_days: int = SITEMAP_MAX_AGE_DAYS,
+    now_utc: datetime | None = None,
+) -> bool:
     if not lastmod:
         return True
-    cleaned = lastmod.strip()
-    try:
-        # Handle YYYY-MM-DD or full ISO-8601
-        if len(cleaned) == 10:
-            dt = datetime.strptime(cleaned, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-        else:
-            dt = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-        cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
-        return dt >= cutoff
-    except ValueError:
+    dt = parse_utc_datetime(lastmod)
+    if dt is None:
         return True
+    ref = parse_utc_datetime(now_utc) if now_utc is not None else datetime.now(timezone.utc)
+    cutoff = (ref or datetime.now(timezone.utc)) - timedelta(days=max_age_days)
+    return dt >= cutoff
 
 
-def parse_sitemap_urls(xml_text: str) -> tuple[list[str], list[str]]:
-    """Parse sitemap XML into (role_urls, child_sitemap_urls)."""
-    role_urls: list[str] = []
+def _sitemap_entry_sort_key(entry: tuple[str, datetime | None]) -> tuple[int, float, int, str]:
+    """Order candidate role URLs by <lastmod> descending, tie-breaking on engineering slugs."""
+    url, lastmod = entry
+    has_lastmod_rank = 0 if lastmod is not None else 1
+    neg_ts = -lastmod.timestamp() if lastmod is not None else 0.0
+    slug_text = re.sub(r"[-_/]+", " ", urlparse(url).path or "")
+    eng_rank = 0 if ENGINEERING_SLUG_RE.search(slug_text) else 1
+    return (has_lastmod_rank, neg_ts, eng_rank, url)
+
+
+def parse_sitemap_entries(
+    xml_text: str,
+    *,
+    now_utc: datetime | None = None,
+) -> tuple[list[tuple[str, datetime | None]], list[str]]:
+    """Parse sitemap XML into sorted ((role_url, lastmod_utc), ...) and child_sitemap_urls."""
+    role_entries: list[tuple[str, datetime | None]] = []
     child_sitemaps: list[str] = []
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError:
-        return role_urls, child_sitemaps
+        return role_entries, child_sitemaps
 
     tag_name = root.tag.split("}")[-1].lower()
     if tag_name == "sitemapindex":
@@ -142,7 +189,7 @@ def parse_sitemap_urls(xml_text: str) -> tuple[list[str], list[str]]:
                     break
             if loc:
                 child_sitemaps.append(loc)
-        return role_urls, child_sitemaps
+        return role_entries, child_sitemaps
 
     for url_el in root:
         if url_el.tag.split("}")[-1].lower() != "url":
@@ -155,10 +202,17 @@ def parse_sitemap_urls(xml_text: str) -> tuple[list[str], list[str]]:
                 loc = child.text.strip()
             elif cname == "lastmod" and child.text:
                 lastmod = child.text.strip()
-        if loc and is_career_role_url(loc) and _is_fresh_lastmod(lastmod):
-            role_urls.append(loc)
+        if loc and is_career_role_url(loc) and _is_fresh_lastmod(lastmod, now_utc=now_utc):
+            role_entries.append((loc, parse_utc_datetime(lastmod)))
 
-    return role_urls, child_sitemaps
+    role_entries.sort(key=_sitemap_entry_sort_key)
+    return role_entries, child_sitemaps
+
+
+def parse_sitemap_urls(xml_text: str) -> tuple[list[str], list[str]]:
+    """Parse sitemap XML into (role_urls sorted by <lastmod> desc, child_sitemap_urls)."""
+    entries, child_sitemaps = parse_sitemap_entries(xml_text)
+    return [url for url, _ in entries], child_sitemaps
 
 
 def _extract_jsonld_job(html_text: str) -> dict[str, Any] | None:
@@ -249,8 +303,11 @@ def parse_career_page_html(
     url: str,
     html_text: str,
     vertical: str,
+    fallback_posted_at: datetime | None = None,
 ) -> RawATSJob | None:
     """Parse a single self-hosted career page HTML into a RawATSJob, or None if closed/invalid."""
+    if not is_valid_https_url(url):
+        return None
     if not html_text or len(html_text) < 200:
         return None
     lower_sample = html_text[:6000].lower()
@@ -296,6 +353,8 @@ def parse_career_page_html(
         return None
 
     location = _extract_location(job_ld, plain_text)
+    jsonld_posted_at = parse_utc_datetime(job_ld.get("datePosted")) if job_ld else None
+    posted_at = jsonld_posted_at or parse_utc_datetime(fallback_posted_at)
     return RawATSJob(
         company=company,
         title=title,
@@ -304,6 +363,7 @@ def parse_career_page_html(
         vertical=vertical,
         ats_source="sitemap_careers",
         jd_text=plain_text[:12000],
+        posted_at=posted_at,
     )
 
 
@@ -314,46 +374,76 @@ def fetch_sitemap_careers_jobs(
     vertical: str,
     timeout: float = 10.0,
     max_pages: int = MAX_ROLE_PAGES_PER_DOMAIN,
+    transport: HttpTransport | None = None,
 ) -> tuple[list[RawATSJob], str | None]:
     """Discover and fetch self-hosted /careers/* roles from a company's /sitemap.xml."""
-    host = domain.strip().lower().removeprefix("https://").removeprefix("http://").rstrip("/")
-    sitemap_url = f"https://{host}/sitemap.xml"
-    try:
-        root_xml = _http_get_text(sitemap_url, timeout=timeout)
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
-        return [], f"{company} (sitemap_careers:{host}): {exc}"
+    raw_domain = domain.strip()
+    if "://" in raw_domain:
+        try:
+            parsed_dom = urlparse(raw_domain)
+            hostname = parsed_dom.hostname
+        except ValueError:
+            return [], f"{company} (sitemap_careers:{raw_domain}): invalid sitemap domain"
+        if parsed_dom.scheme.lower() != "https" or not hostname:
+            return [], f"{company} (sitemap_careers:{raw_domain}): invalid sitemap domain"
+        host = hostname.lower().rstrip(".")
+    else:
+        host = raw_domain.lower().split("/", 1)[0].rstrip(".")
 
-    role_urls, child_sitemaps = parse_sitemap_urls(root_xml)
-    if child_sitemaps:
+    sitemap_url = f"https://{host}/sitemap.xml"
+    if not is_valid_https_url(sitemap_url):
+        return [], f"{company} (sitemap_careers:{host}): invalid sitemap URL"
+
+    def _get(url: str, *, expected_kind: ExpectedKind | None = None) -> str:
+        if transport is not None:
+            return _http_get_text(url, timeout=timeout, transport=transport, expected_kind=expected_kind)
+        return _http_get_text(url, timeout=timeout)
+
+    try:
+        root_xml = _get(sitemap_url, expected_kind="xml")
+    except (HttpTransportError, HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
+        return [], f"{company} (sitemap_careers:{host}): {redact_url_secrets(str(exc))}"
+
+    role_entries, child_sitemaps = parse_sitemap_entries(root_xml)
+    # Lock child sitemaps strictly to valid https:// URLs on the exact base host or its subdomain
+    valid_child_sitemaps = [u for u in child_sitemaps if is_same_or_subdomain_url(u, host)]
+    if valid_child_sitemaps:
         # Prefer child sitemaps mentioning career/job/page
         prioritized = sorted(
-            child_sitemaps,
+            valid_child_sitemaps,
             key=lambda u: 0 if any(k in u.lower() for k in ("career", "job", "role", "page")) else 1,
         )
         for child_url in prioritized[:MAX_CHILD_SITEMAPS]:
-            if not child_url.startswith(("http://", "https://")):
-                child_url = f"https://{child_url.lstrip('/')}"
             try:
-                child_xml = _http_get_text(child_url, timeout=timeout)
-                child_roles, _ = parse_sitemap_urls(child_xml)
-                role_urls.extend(child_roles)
-            except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+                child_xml = _get(child_url, expected_kind="xml")
+                child_roles, _ = parse_sitemap_entries(child_xml)
+                role_entries.extend(child_roles)
+            except (HttpTransportError, HTTPError, URLError, TimeoutError, OSError, ValueError):
                 continue
 
-    deduped_urls = list(dict.fromkeys(role_urls))[:max_pages]
+    # Lock role URLs strictly to valid https:// URLs on the exact base host or its subdomain,
+    # deduplicate preserving freshest non-null <lastmod>, then sort descending before slicing max_pages
+    entries_by_url: dict[str, datetime | None] = {}
+    for role_url, lastmod in role_entries:
+        if not is_same_or_subdomain_url(role_url, host):
+            continue
+        prev = entries_by_url.get(role_url)
+        if role_url not in entries_by_url or (lastmod is not None and (prev is None or lastmod > prev)):
+            entries_by_url[role_url] = lastmod
+
+    sorted_entries = sorted(entries_by_url.items(), key=_sitemap_entry_sort_key)[:max_pages]
     jobs: list[RawATSJob] = []
-    for role_url in deduped_urls:
-        if not role_url.startswith(("http://", "https://")):
-            role_url = f"https://{role_url.lstrip('/')}"
+    for role_url, lastmod in sorted_entries:
         try:
-            page_html = _http_get_text(role_url, timeout=timeout)
-        except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+            page_html = _get(role_url)
+        except (HttpTransportError, HTTPError, URLError, TimeoutError, OSError, ValueError):
             continue
         parsed = parse_career_page_html(
             company=company,
             url=role_url,
             html_text=page_html,
             vertical=vertical,
+            fallback_posted_at=lastmod,
         )
         if parsed is not None:
             jobs.append(parsed)

@@ -9,20 +9,26 @@ import threading
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.parse import quote
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
+from regektai.http_transport import (
+    USER_AGENT,
+    ExpectedKind,
+    HttpTransport,
+    HttpTransportError,
+    redact_url_secrets,
+)
+from regektai.models import RawATSJob, is_valid_https_url, parse_utc_datetime, sanitize_untrusted_text
 from regektai.profile import CandidateProfile
-from regektai.scorer import RawATSJob, is_excluded_title, is_uk_or_target_location
+from regektai.scorer import is_excluded_title, is_uk_or_target_location
 
-USER_AGENT = "RegektAI/0.3 (+https://github.com/RegektAI)"
 TEAMTAILOR_LOC_NS = "https://teamtailor.com/locations"
-# Bound concurrent Workable API calls so 64-worker crawls do not trip Workable 429 rate limits
-_WORKABLE_SEMAPHORE = threading.Semaphore(4)
+MAX_DETAIL_FETCH_ERRORS = 3
 HN_LOCATION_HINT_RE = re.compile(
     r"\b(?:remote|london|uk|united kingdom|bristol|cambridge|emea|europe|us|usa|nyc|sf|san francisco|berlin|paris|canada|onsite|hybrid)\b",
     re.IGNORECASE,
@@ -75,13 +81,33 @@ def _fetch_text(
     timeout: float = 12.0,
     data: bytes | None = None,
     headers: dict[str, str] | None = None,
+    transport: HttpTransport | None = None,
+    expected_kind: ExpectedKind | None = None,
 ) -> str:
     req_headers = {"User-Agent": USER_AGENT, "Accept": "application/json, application/xml, text/xml;q=0.9, */*;q=0.8"}
     if headers:
         req_headers.update(headers)
-    req = Request(url, data=data, headers=req_headers)
-    with urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        return resp.read().decode("utf-8", errors="replace")
+    method = "POST" if data is not None else "GET"
+    if transport is not None:
+        return transport.request(
+            method,
+            url,
+            headers=req_headers,
+            content=data,
+            timeout=timeout,
+            expected_kind=expected_kind,
+            raise_for_status=True,
+        ).text
+    with HttpTransport() as client:
+        return client.request(
+            method,
+            url,
+            headers=req_headers,
+            content=data,
+            timeout=timeout,
+            expected_kind=expected_kind,
+            raise_for_status=True,
+        ).text
 
 
 def _fetch_json(
@@ -90,11 +116,31 @@ def _fetch_json(
     *,
     data: bytes | None = None,
     headers: dict[str, str] | None = None,
+    transport: HttpTransport | None = None,
 ) -> Any:
     req_headers = {"Accept": "application/json"}
     if headers:
         req_headers.update(headers)
-    return json.loads(_fetch_text(url, timeout=timeout, data=data, headers=req_headers))
+    if transport is not None:
+        return json.loads(
+            _fetch_text(
+                url,
+                timeout=timeout,
+                data=data,
+                headers=req_headers,
+                transport=transport,
+                expected_kind="json",
+            )
+        )
+    return json.loads(
+        _fetch_text(
+            url,
+            timeout=timeout,
+            data=data,
+            headers=req_headers,
+            expected_kind="json",
+        )
+    )
 
 
 def parse_ashby_payload(board: BoardTarget, payload: dict[str, Any]) -> list[RawATSJob]:
@@ -109,7 +155,8 @@ def parse_ashby_payload(board: BoardTarget, payload: dict[str, Any]) -> list[Raw
                 loc = ", ".join([loc, *extra_locs]) if loc else ", ".join(extra_locs)
         url = str(item.get("jobUrl", "") or item.get("applyUrl", "")).strip()
         jd = strip_html(str(item.get("descriptionHtml", "") or item.get("descriptionPlain", "")))
-        if title and url:
+        posted_at = parse_utc_datetime(item.get("publishedAt"))
+        if title and is_valid_https_url(url):
             jobs.append(
                 RawATSJob(
                     company=board.company,
@@ -119,6 +166,7 @@ def parse_ashby_payload(board: BoardTarget, payload: dict[str, Any]) -> list[Raw
                     vertical=board.vertical,
                     ats_source="ashby",
                     jd_text=jd,
+                    posted_at=posted_at,
                 )
             )
     return jobs
@@ -132,7 +180,8 @@ def parse_greenhouse_payload(board: BoardTarget, payload: dict[str, Any]) -> lis
         loc = str(loc_obj.get("name", "") if isinstance(loc_obj, dict) else loc_obj).strip()
         url = str(item.get("absolute_url", "")).strip()
         jd = strip_html(str(item.get("content", "")))
-        if title and url:
+        posted_at = parse_utc_datetime(item.get("first_published")) or parse_utc_datetime(item.get("updated_at"))
+        if title and is_valid_https_url(url):
             jobs.append(
                 RawATSJob(
                     company=board.company,
@@ -142,6 +191,7 @@ def parse_greenhouse_payload(board: BoardTarget, payload: dict[str, Any]) -> lis
                     vertical=board.vertical,
                     ats_source="greenhouse",
                     jd_text=jd,
+                    posted_at=posted_at,
                 )
             )
     return jobs
@@ -165,7 +215,8 @@ def parse_lever_payload(board: BoardTarget, payload: list[dict[str, Any]]) -> li
                 jd_parts.append(str(lst.get("text", "")))
                 jd_parts.append(strip_html(str(lst.get("content", ""))))
         jd = "\n\n".join(p for p in jd_parts if p)
-        if title and url:
+        posted_at = parse_utc_datetime(item.get("createdAt"))
+        if title and is_valid_https_url(url):
             jobs.append(
                 RawATSJob(
                     company=board.company,
@@ -175,6 +226,7 @@ def parse_lever_payload(board: BoardTarget, payload: list[dict[str, Any]]) -> li
                     vertical=board.vertical,
                     ats_source="lever",
                     jd_text=jd,
+                    posted_at=posted_at,
                 )
             )
     return jobs
@@ -217,6 +269,8 @@ def parse_workable_payload(
         if not title or not shortcode:
             continue
         url = str(item.get("url") or f"https://apply.workable.com/{board.slug}/j/{shortcode}/").strip()
+        if not is_valid_https_url(url):
+            continue
         loc = _format_workable_location(item)
         det = details.get(shortcode) or item
         jd_parts = [
@@ -225,6 +279,12 @@ def parse_workable_payload(
             strip_html(str(det.get("benefits") or "")),
         ]
         jd = "\n\n".join(p for p in jd_parts if p)
+        posted_at = (
+            parse_utc_datetime(item.get("published"))
+            or parse_utc_datetime(item.get("published_on"))
+            or parse_utc_datetime(det.get("published"))
+            or parse_utc_datetime(det.get("published_on"))
+        )
         jobs.append(
             RawATSJob(
                 company=board.company,
@@ -234,6 +294,7 @@ def parse_workable_payload(
                 vertical=board.vertical,
                 ats_source="workable",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -246,7 +307,7 @@ def parse_pinpoint_payload(board: BoardTarget, payload: dict[str, Any]) -> list[
             continue
         title = str(item.get("title", "")).strip()
         url = str(item.get("url", "")).strip()
-        if not title or not url:
+        if not title or not is_valid_https_url(url):
             continue
         loc_obj = item.get("location") or {}
         loc_parts = []
@@ -266,6 +327,7 @@ def parse_pinpoint_payload(board: BoardTarget, payload: dict[str, Any]) -> list[
             strip_html(str(item.get("benefits") or "")),
         ]
         jd = "\n\n".join(p for p in jd_parts if p)
+        posted_at = parse_utc_datetime(item.get("created_at"))
         jobs.append(
             RawATSJob(
                 company=board.company,
@@ -275,6 +337,7 @@ def parse_pinpoint_payload(board: BoardTarget, payload: dict[str, Any]) -> list[
                 vertical=board.vertical,
                 ats_source="pinpoint",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -315,6 +378,8 @@ def parse_smartrecruiters_payload(
             or det.get("applyUrl")
             or f"https://jobs.smartrecruiters.com/{board.slug}/{job_id}"
         ).strip()
+        if not is_valid_https_url(url):
+            continue
         loc = _format_smartrecruiters_location(item)
         sections = (det.get("jobAd") or {}).get("sections") or {}
         jd_parts = []
@@ -323,6 +388,7 @@ def parse_smartrecruiters_payload(
             if isinstance(sec, dict) and sec.get("text"):
                 jd_parts.append(strip_html(str(sec["text"])))
         jd = "\n\n".join(p for p in jd_parts if p)
+        posted_at = parse_utc_datetime(item.get("releasedDate")) or parse_utc_datetime(det.get("releasedDate"))
         jobs.append(
             RawATSJob(
                 company=board.company,
@@ -332,6 +398,7 @@ def parse_smartrecruiters_payload(
                 vertical=board.vertical,
                 ats_source="smartrecruiters",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -349,7 +416,7 @@ def parse_teamtailor_rss(board: BoardTarget, xml_text: str) -> list[RawATSJob]:
     for item in root.findall("./channel/item"):
         title = (item.findtext("title") or "").strip()
         url = (item.findtext("link") or "").strip()
-        if not title or not url:
+        if not title or not is_valid_https_url(url):
             continue
         loc_labels: list[str] = []
         locs_el = item.find(ns_locs)
@@ -367,6 +434,7 @@ def parse_teamtailor_rss(board: BoardTarget, xml_text: str) -> list[RawATSJob]:
         if remote_status in {"fully", "remote"} and "remote" not in loc.lower():
             loc = f"{loc} (Remote)" if loc else "Remote"
         jd = strip_html(item.findtext("description") or "")
+        posted_at = parse_utc_datetime(item.findtext("pubDate"))
         jobs.append(
             RawATSJob(
                 company=board.company,
@@ -376,6 +444,7 @@ def parse_teamtailor_rss(board: BoardTarget, xml_text: str) -> list[RawATSJob]:
                 vertical=board.vertical,
                 ats_source="teamtailor",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -387,6 +456,7 @@ def _fetch_workable_jobs(
     *,
     profile: CandidateProfile | None = None,
     allowed_locations: list[str] | None = None,
+    transport: HttpTransport | None = None,
 ) -> list[RawATSJob]:
     base_url = f"https://apply.workable.com/api/v3/accounts/{board.slug}/jobs"
     all_items: list[dict[str, Any]] = []
@@ -395,12 +465,14 @@ def _fetch_workable_jobs(
         payload: dict[str, Any] = {"query": "", "location": [], "department": [], "worktype": [], "remote": []}
         if token:
             payload["token"] = token
-        res = _fetch_json(
-            base_url,
-            timeout=timeout,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
+        fetch_kwargs: dict[str, Any] = {
+            "timeout": timeout,
+            "data": json.dumps(payload).encode("utf-8"),
+            "headers": {"Content-Type": "application/json"},
+        }
+        if transport is not None:
+            fetch_kwargs["transport"] = transport
+        res = _fetch_json(base_url, **fetch_kwargs)
         results = res.get("results") or []
         all_items.extend(results)
         token = res.get("nextPage")
@@ -420,16 +492,21 @@ def _fetch_workable_jobs(
         candidate_items.append(item)
 
     details: dict[str, dict[str, Any]] = {}
+    detail_errors = 0
     for item in candidate_items[:40]:
         sc = str(item.get("shortcode", "")).strip()
         if not sc:
             continue
         try:
-            details[sc] = _fetch_json(
-                f"https://apply.workable.com/api/v2/accounts/{board.slug}/jobs/{sc}",
-                timeout=timeout,
-            )
-        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            detail_url = f"https://apply.workable.com/api/v2/accounts/{board.slug}/jobs/{quote(sc, safe='')}"
+            if transport is not None:
+                details[sc] = _fetch_json(detail_url, timeout=timeout, transport=transport)
+            else:
+                details[sc] = _fetch_json(detail_url, timeout=timeout)
+        except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            detail_errors += 1
+            if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
+                break
             continue
     return parse_workable_payload(board, candidate_items, details)
 
@@ -440,13 +517,15 @@ def _fetch_smartrecruiters_jobs(
     *,
     profile: CandidateProfile | None = None,
     allowed_locations: list[str] | None = None,
+    transport: HttpTransport | None = None,
 ) -> list[RawATSJob]:
     all_items: list[dict[str, Any]] = []
     offset = 0
     limit = 100
+    encoded_slug = quote(board.slug, safe="")
     for _ in range(5):
-        url = f"https://api.smartrecruiters.com/v1/companies/{board.slug}/postings?limit={limit}&offset={offset}"
-        res = _fetch_json(url, timeout=timeout)
+        url = f"https://api.smartrecruiters.com/v1/companies/{encoded_slug}/postings?limit={limit}&offset={offset}"
+        res = _fetch_json(url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(url, timeout=timeout)
         batch = res.get("content") or []
         all_items.extend(batch)
         total = int(res.get("totalFound") or 0)
@@ -467,14 +546,24 @@ def _fetch_smartrecruiters_jobs(
         candidate_items.append(item)
 
     details: dict[str, dict[str, Any]] = {}
+    detail_errors = 0
     for item in candidate_items[:40]:
         job_id = str(item.get("id", "")).strip()
-        ref = str(item.get("ref") or f"https://api.smartrecruiters.com/v1/companies/{board.slug}/postings/{job_id}")
         if not job_id:
             continue
+        # Always build canonical SmartRecruiters API URL instead of fetching untrusted item.get("ref")
+        canonical_detail_url = (
+            f"https://api.smartrecruiters.com/v1/companies/{encoded_slug}/postings/{quote(job_id, safe='')}"
+        )
         try:
-            details[job_id] = _fetch_json(ref, timeout=timeout)
-        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            if transport is not None:
+                details[job_id] = _fetch_json(canonical_detail_url, timeout=timeout, transport=transport)
+            else:
+                details[job_id] = _fetch_json(canonical_detail_url, timeout=timeout)
+        except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            detail_errors += 1
+            if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
+                break
             continue
     return parse_smartrecruiters_payload(board, candidate_items, details)
 
@@ -486,7 +575,7 @@ def parse_recruitee_payload(board: BoardTarget, payload: dict[str, Any]) -> list
             continue
         title = str(item.get("title", "")).strip()
         url = str(item.get("careers_url") or item.get("url") or "").strip()
-        if not title or not url:
+        if not title or not is_valid_https_url(url):
             continue
         loc = str(item.get("location") or "").strip()
         if not loc:
@@ -499,6 +588,7 @@ def parse_recruitee_payload(board: BoardTarget, payload: dict[str, Any]) -> list
             strip_html(str(item.get("requirements") or "")),
         ]
         jd = "\n\n".join(p for p in jd_parts if p)
+        posted_at = parse_utc_datetime(item.get("published_at")) or parse_utc_datetime(item.get("created_at"))
         jobs.append(
             RawATSJob(
                 company=board.company,
@@ -508,6 +598,7 @@ def parse_recruitee_payload(board: BoardTarget, payload: dict[str, Any]) -> list
                 vertical=board.vertical,
                 ats_source="recruitee",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -522,6 +613,8 @@ def parse_personio_xml(board: BoardTarget, xml_text: str) -> list[RawATSJob]:
         if not title or not pos_id:
             continue
         url = (pos.findtext("applyUrl") or "").strip() or f"https://{board.slug}.jobs.personio.de/job/{pos_id}"
+        if not is_valid_https_url(url):
+            continue
         locs: list[str] = []
         office = (pos.findtext("office") or "").strip()
         if office:
@@ -538,6 +631,7 @@ def parse_personio_xml(board: BoardTarget, xml_text: str) -> list[RawATSJob]:
             if val:
                 jd_parts.append(f"{heading}\n{val}" if heading else val)
         jd = "\n\n".join(jd_parts)
+        posted_at = parse_utc_datetime(pos.findtext("createdAt"))
         jobs.append(
             RawATSJob(
                 company=board.company,
@@ -547,6 +641,7 @@ def parse_personio_xml(board: BoardTarget, xml_text: str) -> list[RawATSJob]:
                 vertical=board.vertical,
                 ats_source="personio",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -584,6 +679,13 @@ def parse_hn_hiring_comments(
         if not obj_id or not company or not title:
             continue
         url = f"https://news.ycombinator.com/item?id={obj_id}"
+        if not is_valid_https_url(url):
+            continue
+        posted_at = (
+            parse_utc_datetime(hit.get("created_at"))
+            or parse_utc_datetime(hit.get("time"))
+            or parse_utc_datetime(hit.get("created_at_i"))
+        )
         jobs.append(
             RawATSJob(
                 company=company,
@@ -593,6 +695,7 @@ def parse_hn_hiring_comments(
                 vertical=board.vertical,
                 ats_source="hn_hiring",
                 jd_text=text,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -606,7 +709,7 @@ def parse_remotive_payload(board: BoardTarget, payload: dict[str, Any]) -> list[
         title = str(item.get("title", "")).strip()
         company = str(item.get("company_name") or board.company).strip()
         url = str(item.get("url", "")).strip()
-        if not title or not url:
+        if not title or not is_valid_https_url(url):
             continue
         loc = str(item.get("candidate_required_location") or "").strip()
         if loc and "remote" not in loc.lower():
@@ -614,6 +717,7 @@ def parse_remotive_payload(board: BoardTarget, payload: dict[str, Any]) -> list[
         elif not loc:
             loc = "Remote"
         jd = strip_html(str(item.get("description") or ""))
+        posted_at = parse_utc_datetime(item.get("publication_date"))
         jobs.append(
             RawATSJob(
                 company=company,
@@ -623,17 +727,23 @@ def parse_remotive_payload(board: BoardTarget, payload: dict[str, Any]) -> list[
                 vertical=board.vertical,
                 ats_source="remotive",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
 
 
-def _fetch_hn_hiring_jobs(board: BoardTarget, timeout: float) -> list[RawATSJob]:
+def _fetch_hn_hiring_jobs(
+    board: BoardTarget,
+    timeout: float,
+    *,
+    transport: HttpTransport | None = None,
+) -> list[RawATSJob]:
     story_url = (
         "https://hn.algolia.com/api/v1/search_by_date"
         "?query=%22Ask+HN:+Who+is+hiring?%22&tags=story,author_whoishiring&hitsPerPage=1"
     )
-    story_res = _fetch_json(story_url, timeout=timeout)
+    story_res = _fetch_json(story_url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(story_url, timeout=timeout)
     story_hits = story_res.get("hits") or []
     if not story_hits:
         return []
@@ -643,7 +753,7 @@ def _fetch_hn_hiring_jobs(board: BoardTarget, timeout: float) -> list[RawATSJob]
     comments_url = (
         f"https://hn.algolia.com/api/v1/search_by_date?tags=comment,story_{story_id}&hitsPerPage=300"
     )
-    comments_res = _fetch_json(comments_url, timeout=timeout)
+    comments_res = _fetch_json(comments_url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(comments_url, timeout=timeout)
     return parse_hn_hiring_comments(board, comments_res.get("hits") or [], story_id=story_id)
 
 
@@ -661,7 +771,7 @@ def parse_rippling_payload(
         title = str(item.get("name") or "").strip()
         uid = str(item.get("uuid") or "").strip()
         url = str(item.get("url") or (f"https://ats.rippling.com/{board.slug}/jobs/{uid}" if uid else "")).strip()
-        if not title or not url:
+        if not title or not is_valid_https_url(url):
             continue
         wl = item.get("workLocation") or {}
         loc = str(wl.get("label") or "").strip() if isinstance(wl, dict) else str(wl or "").strip()
@@ -672,6 +782,12 @@ def parse_rippling_payload(
             jd = "\n\n".join(p for p in jd_parts if p)
         else:
             jd = strip_html(str(raw_desc))
+        posted_at = (
+            parse_utc_datetime(item.get("createdOn"))
+            or parse_utc_datetime(det.get("createdOn"))
+            or parse_utc_datetime(item.get("created_at"))
+            or parse_utc_datetime(det.get("created_at"))
+        )
         jobs.append(
             RawATSJob(
                 company=board.company,
@@ -681,6 +797,7 @@ def parse_rippling_payload(
                 vertical=board.vertical,
                 ats_source="rippling",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -692,9 +809,10 @@ def _fetch_rippling_jobs(
     *,
     profile: CandidateProfile | None = None,
     allowed_locations: list[str] | None = None,
+    transport: HttpTransport | None = None,
 ) -> list[RawATSJob]:
     url = f"https://api.rippling.com/platform/api/ats/v1/board/{board.slug}/jobs"
-    items = _fetch_json(url, timeout=timeout)
+    items = _fetch_json(url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(url, timeout=timeout)
     if not isinstance(items, list):
         return []
     candidate_items: list[dict[str, Any]] = []
@@ -713,16 +831,21 @@ def _fetch_rippling_jobs(
         candidate_items.append(item)
 
     details: dict[str, dict[str, Any]] = {}
+    detail_errors = 0
     for item in candidate_items[:40]:
         uid = str(item.get("uuid") or "").strip()
         if not uid:
             continue
         try:
-            details[uid] = _fetch_json(
-                f"https://api.rippling.com/platform/api/ats/v1/board/{board.slug}/jobs/{uid}",
-                timeout=timeout,
-            )
-        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            detail_url = f"https://api.rippling.com/platform/api/ats/v1/board/{board.slug}/jobs/{quote(uid, safe='')}"
+            if transport is not None:
+                details[uid] = _fetch_json(detail_url, timeout=timeout, transport=transport)
+            else:
+                details[uid] = _fetch_json(detail_url, timeout=timeout)
+        except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            detail_errors += 1
+            if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
+                break
             continue
     return parse_rippling_payload(board, candidate_items, details)
 
@@ -763,8 +886,11 @@ def parse_bamboohr_payload(
         if not isinstance(opening, dict):
             opening = {}
         url = str(opening.get("jobOpeningShareUrl") or f"https://{board.slug}.bamboohr.com/careers/{jid}").strip()
+        if not is_valid_https_url(url):
+            continue
         loc = _format_bamboohr_location(item)
         jd = strip_html(str(opening.get("description") or ""))
+        posted_at = parse_utc_datetime(opening.get("datePosted")) or parse_utc_datetime(item.get("datePosted"))
         jobs.append(
             RawATSJob(
                 company=board.company,
@@ -774,6 +900,7 @@ def parse_bamboohr_payload(
                 vertical=board.vertical,
                 ats_source="bamboohr",
                 jd_text=jd,
+                posted_at=posted_at,
             )
         )
     return jobs
@@ -785,8 +912,10 @@ def _fetch_bamboohr_jobs(
     *,
     profile: CandidateProfile | None = None,
     allowed_locations: list[str] | None = None,
+    transport: HttpTransport | None = None,
 ) -> list[RawATSJob]:
-    payload = _fetch_json(f"https://{board.slug}.bamboohr.com/careers/list", timeout=timeout)
+    list_url = f"https://{board.slug}.bamboohr.com/careers/list"
+    payload = _fetch_json(list_url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(list_url, timeout=timeout)
     items = (payload.get("result") if isinstance(payload, dict) else []) or []
     candidate_items: list[dict[str, Any]] = []
     for item in items:
@@ -803,18 +932,433 @@ def _fetch_bamboohr_jobs(
         candidate_items.append(item)
 
     details: dict[str, dict[str, Any]] = {}
+    detail_errors = 0
     for item in candidate_items[:40]:
         jid = str(item.get("id") or "").strip()
         if not jid:
             continue
         try:
-            details[jid] = _fetch_json(
-                f"https://{board.slug}.bamboohr.com/careers/{jid}/detail",
-                timeout=timeout,
-            )
-        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            detail_url = f"https://{board.slug}.bamboohr.com/careers/{quote(jid, safe='')}/detail"
+            if transport is not None:
+                details[jid] = _fetch_json(detail_url, timeout=timeout, transport=transport)
+            else:
+                details[jid] = _fetch_json(detail_url, timeout=timeout)
+        except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
+            detail_errors += 1
+            if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
+                break
             continue
     return parse_bamboohr_payload(board, candidate_items, details)
+
+
+_PERMANENT_HTTP_ERROR_RE = re.compile(r"\bHTTP\s+(?:Error\s+)?(?:404|410)\b", re.IGNORECASE)
+_PERMANENT_DNS_ERROR_RE = re.compile(
+    r"(?:nxdomain|nodename nor servname|name or service not known|"
+    r"no address associated with hostname|dns lookup returned no addresses|"
+    r"eai_noname|getaddrinfo failed)",
+    re.IGNORECASE,
+)
+_TRANSIENT_DNS_ERROR_RE = re.compile(
+    r"(?:temporary failure in name resolution|try again|timed?\s*out)",
+    re.IGNORECASE,
+)
+
+
+def classify_board_error(err: str) -> Literal["permanent_failure", "transient_failure"]:
+    """Classify a board crawl error as permanent (404/410/NXDOMAIN) vs transient (403/401/429/5xx/timeout)."""
+    if not err:
+        return "transient_failure"
+    if _PERMANENT_HTTP_ERROR_RE.search(err):
+        return "permanent_failure"
+    if _TRANSIENT_DNS_ERROR_RE.search(err):
+        return "transient_failure"
+    if _PERMANENT_DNS_ERROR_RE.search(err):
+        return "permanent_failure"
+    return "transient_failure"
+
+
+class ConnectorFn(Protocol):
+    """Unified callable contract for flat ATS connector registry entries."""
+
+    def __call__(
+        self,
+        board: BoardTarget,
+        *,
+        timeout: float,
+        profile: CandidateProfile | None,
+        allowed_locations: list[str] | None,
+        transport: HttpTransport | None,
+    ) -> tuple[list[RawATSJob], str | None]: ...
+
+
+def _board_get_json(url: str, *, timeout: float, transport: HttpTransport | None) -> Any:
+    if transport is not None:
+        return _fetch_json(url, timeout=timeout, transport=transport)
+    return _fetch_json(url, timeout=timeout)
+
+
+def _board_get_xml(url: str, *, timeout: float, transport: HttpTransport | None) -> str:
+    if transport is not None:
+        return _fetch_text(url, timeout=timeout, transport=transport, expected_kind="xml")
+    return _fetch_text(url, timeout=timeout, expected_kind="xml")
+
+
+def _connector_ashby(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://api.ashbyhq.com/posting-api/job-board/{board.slug}"
+    return parse_ashby_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_greenhouse(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://boards-api.greenhouse.io/v1/boards/{board.slug}/jobs?content=true"
+    return parse_greenhouse_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_lever(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    if board.slug.startswith("eu:"):
+        eu_slug = board.slug.split(":", 1)[1]
+        url = f"https://api.eu.lever.co/v0/postings/{eu_slug}?mode=json"
+    else:
+        url = f"https://api.lever.co/v0/postings/{board.slug}?mode=json"
+    return parse_lever_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_workable(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    return (
+        _fetch_workable_jobs(
+            board,
+            timeout=timeout,
+            profile=profile,
+            allowed_locations=allowed_locations,
+            transport=transport,
+        ),
+        None,
+    )
+
+
+def _connector_pinpoint(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://{board.slug}.pinpointhq.com/postings.json"
+    return parse_pinpoint_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_smartrecruiters(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    return (
+        _fetch_smartrecruiters_jobs(
+            board,
+            timeout=timeout,
+            profile=profile,
+            allowed_locations=allowed_locations,
+            transport=transport,
+        ),
+        None,
+    )
+
+
+def _connector_teamtailor(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    host = board.slug if "." in board.slug else f"{board.slug}.teamtailor.com"
+    url = f"https://{host}/jobs.rss"
+    return parse_teamtailor_rss(board, _board_get_xml(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_recruitee(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://{board.slug}.recruitee.com/api/offers/"
+    return parse_recruitee_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_personio(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://{board.slug}.jobs.personio.de/xml"
+    return parse_personio_xml(board, _board_get_xml(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_rippling(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    return (
+        _fetch_rippling_jobs(
+            board,
+            timeout=timeout,
+            profile=profile,
+            allowed_locations=allowed_locations,
+            transport=transport,
+        ),
+        None,
+    )
+
+
+def _connector_bamboohr(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    return (
+        _fetch_bamboohr_jobs(
+            board,
+            timeout=timeout,
+            profile=profile,
+            allowed_locations=allowed_locations,
+            transport=transport,
+        ),
+        None,
+    )
+
+
+def _connector_hn_hiring(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    return _fetch_hn_hiring_jobs(board, timeout=timeout, transport=transport), None
+
+
+def _connector_remotive(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://remotive.com/api/remote-jobs?category={board.slug}"
+    return parse_remotive_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_web_search_direct(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    from regektai.web_search import search_direct_company_jobs
+
+    return search_direct_company_jobs(vertical=board.vertical, timeout=timeout, transport=transport)
+
+
+def _connector_google_jobs(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    from regektai.google_jobs import search_google_jobs
+
+    return search_google_jobs(vertical=board.vertical, timeout=timeout, transport=transport)
+
+
+def _connector_google_careers(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    from regektai.self_hosted import fetch_google_careers_jobs
+
+    return fetch_google_careers_jobs(vertical=board.vertical, timeout=timeout, transport=transport)
+
+
+def _connector_amazon_jobs(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    from regektai.self_hosted import fetch_amazon_jobs
+
+    return fetch_amazon_jobs(vertical=board.vertical, timeout=timeout, transport=transport)
+
+
+def _connector_apple_jobs(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    from regektai.self_hosted import fetch_apple_jobs
+
+    return fetch_apple_jobs(vertical=board.vertical, timeout=timeout, transport=transport)
+
+
+def _connector_netflix_jobs(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    from regektai.self_hosted import fetch_netflix_jobs
+
+    return fetch_netflix_jobs(vertical=board.vertical, timeout=timeout, transport=transport)
+
+
+def _connector_sitemap_careers(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    from regektai.sitemap_careers import fetch_sitemap_careers_jobs
+
+    return fetch_sitemap_careers_jobs(
+        company=board.company,
+        domain=board.slug,
+        vertical=board.vertical,
+        timeout=timeout,
+        transport=transport,
+    )
+
+
+CONNECTORS: dict[str, ConnectorFn] = {
+    "ashby": _connector_ashby,
+    "greenhouse": _connector_greenhouse,
+    "lever": _connector_lever,
+    "workable": _connector_workable,
+    "pinpoint": _connector_pinpoint,
+    "smartrecruiters": _connector_smartrecruiters,
+    "teamtailor": _connector_teamtailor,
+    "recruitee": _connector_recruitee,
+    "personio": _connector_personio,
+    "rippling": _connector_rippling,
+    "bamboohr": _connector_bamboohr,
+    "hn_hiring": _connector_hn_hiring,
+    "remotive": _connector_remotive,
+    "web_search_direct": _connector_web_search_direct,
+    "google_jobs": _connector_google_jobs,
+    "google_careers": _connector_google_careers,
+    "amazon_jobs": _connector_amazon_jobs,
+    "apple_jobs": _connector_apple_jobs,
+    "netflix_jobs": _connector_netflix_jobs,
+    "sitemap_careers": _connector_sitemap_careers,
+}
+
+
+def _normalize_fetched_jobs(
+    raw_jobs: list[RawATSJob],
+    *,
+    profile: CandidateProfile | None = None,
+    allowed_locations: list[str] | None = None,
+) -> list[RawATSJob]:
+    """Enforce https:// URLs, strip zero-width/control chars, normalize timestamps, and apply optional UK/title filters."""
+    normalized: list[RawATSJob] = []
+    for job in raw_jobs:
+        if not is_valid_https_url(job.url):
+            continue
+        clean_company = sanitize_untrusted_text(job.company).strip()
+        clean_title = sanitize_untrusted_text(job.title).strip()
+        clean_location = sanitize_untrusted_text(job.location).strip() or "Unknown"
+        clean_jd = sanitize_untrusted_text(job.jd_text)
+        clean_posted = parse_utc_datetime(job.posted_at)
+        if not clean_company or not clean_title:
+            continue
+        if profile is not None and is_excluded_title(clean_title, profile):
+            continue
+        if allowed_locations is not None and not is_uk_or_target_location(clean_location, allowed_locations):
+            continue
+        if (
+            clean_company != job.company
+            or clean_title != job.title
+            or clean_location != job.location
+            or clean_jd != job.jd_text
+            or clean_posted != job.posted_at
+        ):
+            normalized.append(
+                job.model_copy(
+                    update={
+                        "company": clean_company,
+                        "title": clean_title,
+                        "location": clean_location,
+                        "jd_text": clean_jd,
+                        "posted_at": clean_posted,
+                    }
+                )
+            )
+        else:
+            normalized.append(job)
+    return normalized
 
 
 def fetch_board_jobs(
@@ -823,93 +1367,43 @@ def fetch_board_jobs(
     *,
     profile: CandidateProfile | None = None,
     allowed_locations: list[str] | None = None,
+    transport: HttpTransport | None = None,
 ) -> tuple[list[RawATSJob], str | None]:
-    """Fetch and normalise all open roles from a single public ATS board or curated feed."""
-    try:
-        if board.ats == "ashby":
-            url = f"https://api.ashbyhq.com/posting-api/job-board/{board.slug}"
-            return parse_ashby_payload(board, _fetch_json(url, timeout=timeout)), None
-        if board.ats == "greenhouse":
-            url = f"https://boards-api.greenhouse.io/v1/boards/{board.slug}/jobs?content=true"
-            return parse_greenhouse_payload(board, _fetch_json(url, timeout=timeout)), None
-        if board.ats == "lever":
-            if board.slug.startswith("eu:"):
-                eu_slug = board.slug.split(":", 1)[1]
-                url = f"https://api.eu.lever.co/v0/postings/{eu_slug}?mode=json"
-            else:
-                url = f"https://api.lever.co/v0/postings/{board.slug}?mode=json"
-            return parse_lever_payload(board, _fetch_json(url, timeout=timeout)), None
-        if board.ats == "workable":
-            with _WORKABLE_SEMAPHORE:
-                return _fetch_workable_jobs(
-                    board, timeout=timeout, profile=profile, allowed_locations=allowed_locations
-                ), None
-        if board.ats == "pinpoint":
-            url = f"https://{board.slug}.pinpointhq.com/postings.json"
-            return parse_pinpoint_payload(board, _fetch_json(url, timeout=timeout)), None
-        if board.ats == "smartrecruiters":
-            return _fetch_smartrecruiters_jobs(
-                board, timeout=timeout, profile=profile, allowed_locations=allowed_locations
-            ), None
-        if board.ats == "teamtailor":
-            host = board.slug if "." in board.slug else f"{board.slug}.teamtailor.com"
-            url = f"https://{host}/jobs.rss"
-            return parse_teamtailor_rss(board, _fetch_text(url, timeout=timeout)), None
-        if board.ats == "recruitee":
-            url = f"https://{board.slug}.recruitee.com/api/offers/"
-            return parse_recruitee_payload(board, _fetch_json(url, timeout=timeout)), None
-        if board.ats == "personio":
-            url = f"https://{board.slug}.jobs.personio.de/xml"
-            return parse_personio_xml(board, _fetch_text(url, timeout=timeout)), None
-        if board.ats == "rippling":
-            return _fetch_rippling_jobs(
-                board, timeout=timeout, profile=profile, allowed_locations=allowed_locations
-            ), None
-        if board.ats == "bamboohr":
-            return _fetch_bamboohr_jobs(
-                board, timeout=timeout, profile=profile, allowed_locations=allowed_locations
-            ), None
-        if board.ats == "hn_hiring":
-            return _fetch_hn_hiring_jobs(board, timeout=timeout), None
-        if board.ats == "remotive":
-            url = f"https://remotive.com/api/remote-jobs?category={board.slug}"
-            return parse_remotive_payload(board, _fetch_json(url, timeout=timeout)), None
-        if board.ats == "web_search_direct":
-            from regektai.web_search import search_direct_company_jobs
-
-            return search_direct_company_jobs(vertical=board.vertical, timeout=timeout)
-        if board.ats == "google_jobs":
-            from regektai.google_jobs import search_google_jobs
-
-            return search_google_jobs(vertical=board.vertical, timeout=timeout)
-        if board.ats == "google_careers":
-            from regektai.self_hosted import fetch_google_careers_jobs
-
-            return fetch_google_careers_jobs(vertical=board.vertical, timeout=timeout)
-        if board.ats == "amazon_jobs":
-            from regektai.self_hosted import fetch_amazon_jobs
-
-            return fetch_amazon_jobs(vertical=board.vertical, timeout=timeout)
-        if board.ats == "apple_jobs":
-            from regektai.self_hosted import fetch_apple_jobs
-
-            return fetch_apple_jobs(vertical=board.vertical, timeout=timeout)
-        if board.ats == "netflix_jobs":
-            from regektai.self_hosted import fetch_netflix_jobs
-
-            return fetch_netflix_jobs(vertical=board.vertical, timeout=timeout)
-        if board.ats == "sitemap_careers":
-            from regektai.sitemap_careers import fetch_sitemap_careers_jobs
-
-            return fetch_sitemap_careers_jobs(
-                company=board.company,
-                domain=board.slug,
-                vertical=board.vertical,
-                timeout=timeout,
-            )
+    """Template-Method harness fetching and normalising open roles from a single registered ATS connector."""
+    connector = CONNECTORS.get(board.ats)
+    if connector is None:
         return [], f"Unsupported ATS: {board.ats}"
-    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, ET.ParseError, OSError) as exc:
-        return [], f"{board.company} ({board.ats}:{board.slug}): {exc}"
+
+    try:
+        jobs, err = connector(
+            board,
+            timeout=timeout,
+            profile=profile,
+            allowed_locations=allowed_locations,
+            transport=transport,
+        )
+    except (
+        HttpTransportError,
+        HTTPError,
+        URLError,
+        TimeoutError,
+        json.JSONDecodeError,
+        ET.ParseError,
+        OSError,
+        ValidationError,
+    ) as exc:
+        return [], f"{board.company} ({board.ats}:{board.slug}): {redact_url_secrets(str(exc))}"
+
+    if err:
+        return [], redact_url_secrets(err)
+    return (
+        _normalize_fetched_jobs(
+            jobs,
+            profile=profile,
+            allowed_locations=allowed_locations,
+        ),
+        None,
+    )
 
 
 def load_board_registry(path: str | Path = "config/boards.yaml") -> list[BoardTarget]:
@@ -928,32 +1422,54 @@ def crawl_boards(
     profile: CandidateProfile,
     allowed_locations: list[str],
     max_workers: int = 64,
+    transport: HttpTransport | None = None,
+    shutdown_event: threading.Event | None = None,
+    board_outcomes: dict[str, str] | None = None,
 ) -> tuple[list[RawATSJob], list[str]]:
     """Concurrently crawl enabled ATS boards and return UK-filtered engineering roles + non-fatal errors."""
     active_boards = [b for b in boards if b.vertical in enabled_verticals]
     matched_jobs: list[RawATSJob] = []
     errors: list[str] = []
+    owns_transport = transport is None
+    active_transport = transport if transport is not None else HttpTransport(shutdown_event=shutdown_event)
 
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futs = {
-            pool.submit(
-                fetch_board_jobs,
-                b,
-                profile=profile,
-                allowed_locations=allowed_locations,
-            ): b
-            for b in active_boards
-        }
+    def _run_one(board: BoardTarget) -> tuple[list[RawATSJob], str | None]:
+        if shutdown_event is not None and shutdown_event.is_set():
+            return [], None
+        return fetch_board_jobs(
+            board,
+            profile=profile,
+            allowed_locations=allowed_locations,
+            transport=active_transport,
+        )
+
+    interrupted = False
+    pool = ThreadPoolExecutor(max_workers=max_workers)
+    try:
+        futs = {pool.submit(_run_one, b): b for b in active_boards}
         for fut in as_completed(futs):
+            if shutdown_event is not None and shutdown_event.is_set():
+                interrupted = True
+                break
+            board = futs[fut]
+            board_key = f"{board.ats}:{board.slug}"
             jobs, err = fut.result()
             if err:
                 errors.append(err)
+                if board_outcomes is not None:
+                    board_outcomes[board_key] = classify_board_error(err)
                 continue
+            if board_outcomes is not None:
+                board_outcomes[board_key] = "ok"
             for job in jobs:
                 if is_excluded_title(job.title, profile):
                     continue
                 if not is_uk_or_target_location(job.location, allowed_locations):
                     continue
                 matched_jobs.append(job)
+    finally:
+        pool.shutdown(wait=not interrupted, cancel_futures=interrupted)
+        if owns_transport:
+            active_transport.close()
 
     return matched_jobs, errors

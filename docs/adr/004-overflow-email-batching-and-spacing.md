@@ -22,7 +22,7 @@ Implement a durable **Overflow Email Queue with Minimum 2-Hour Spacing**:
    - Runs fail-safe Stage 3 Google Doc application prep per overflow batch (`regektai-prep-YYYY-MM-DD-overflow-HHMM`).
 3. **Serverless GCP Deployment (`deploy/gcp_deploy.sh`):**
    - Reuses the exact same Docker image and Secret Manager bindings in a lightweight second serverless **Cloud Run Job** (`regektai-drain-job`, `512Mi / 1 CPU`, `args: ["drain-overflow", "--send-live"]`, `max-retries=0`), avoiding extra Docker builds or widened IAM permissions (`roles/run.invoker` suffices) and scaling to zero immediately after each run.
-   - Triggered every 2 hours (`0 */2 * * *`, `Europe/London`) by a second **Cloud Scheduler managed cron job** (`regektai-overflow-drain`, within GCP's 3-job free tier).
+   - Triggered hourly at `:45` from `09:45` to `23:45` UK (`45 9-23 * * *`, `Europe/London`, clean `00:00-08:59` blackout avoiding `07:30` main runs) by a second **Cloud Scheduler managed cron job** (`regektai-overflow-drain`, within GCP's 3-job free tier), paired with a 5-minute spacing grace window (`1h 55m` effective floor for `2.0h` spacing).
 
 ## 3. Consequences
 

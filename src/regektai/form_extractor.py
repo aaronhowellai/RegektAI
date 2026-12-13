@@ -13,13 +13,13 @@ from __future__ import annotations
 import html
 import json
 import re
-import urllib.error
 import urllib.parse
-import urllib.request
 from html.parser import HTMLParser
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+from regektai.http_transport import HttpTransport, redact_url_secrets
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -110,36 +110,59 @@ def is_boilerplate_label(label: str) -> bool:
     return any(re.search(pat, cleaned) for pat in BOILERPLATE_PATTERNS)
 
 
-def _http_get(url: str, *, timeout: int = 12, headers: dict[str, str] | None = None) -> tuple[int, str]:
+def _http_get(
+    url: str,
+    *,
+    timeout: int = 12,
+    headers: dict[str, str] | None = None,
+    transport: HttpTransport | None = None,
+) -> tuple[int, str]:
     req_headers = {"User-Agent": DEFAULT_USER_AGENT, "Accept": "text/html,application/json,*/*"}
     if headers:
         req_headers.update(headers)
-    req = urllib.request.Request(url, headers=req_headers, method="GET")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return int(resp.status), resp.read().decode("utf-8", errors="ignore")
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="ignore") if exc.fp else ""
-        return int(exc.code), body
+    if transport is not None:
+        resp = transport.get(url, headers=req_headers, timeout=float(timeout), raise_for_status=False)
+    else:
+        with HttpTransport() as client:
+            resp = client.get(url, headers=req_headers, timeout=float(timeout), raise_for_status=False)
+    return int(resp.status_code), resp.text
 
 
-def _http_post_json(url: str, payload: dict[str, Any], *, timeout: int = 12) -> tuple[int, dict[str, Any]]:
-    data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={
-            "User-Agent": DEFAULT_USER_AGENT,
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return int(resp.status), json.loads(resp.read().decode("utf-8", errors="ignore"))
-    except urllib.error.HTTPError as exc:
-        return int(exc.code), {}
+def _http_post_json(
+    url: str,
+    payload: dict[str, Any],
+    *,
+    timeout: int = 12,
+    transport: HttpTransport | None = None,
+) -> tuple[int, dict[str, Any]]:
+    headers = {
+        "User-Agent": DEFAULT_USER_AGENT,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    if transport is not None:
+        resp = transport.post(
+            url,
+            headers=headers,
+            json_body=payload,
+            timeout=float(timeout),
+            expected_kind="json",
+            raise_for_status=False,
+        )
+    else:
+        with HttpTransport() as client:
+            resp = client.post(
+                url,
+                headers=headers,
+                json_body=payload,
+                timeout=float(timeout),
+                expected_kind="json",
+                raise_for_status=False,
+            )
+    if resp.status_code >= 400:
+        return int(resp.status_code), {}
+    data = resp.json()
+    return int(resp.status_code), data if isinstance(data, dict) else {}
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +170,14 @@ def _http_post_json(url: str, payload: dict[str, Any], *, timeout: int = 12) -> 
 # ---------------------------------------------------------------------------
 
 
-def _extract_ashby(org: str, posting_id: str, url: str, timeout: int) -> ExtractedForm:
+def _extract_ashby(
+    org: str,
+    posting_id: str,
+    url: str,
+    timeout: int,
+    *,
+    transport: HttpTransport | None = None,
+) -> ExtractedForm:
     query = """
     query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) {
       jobPosting(
@@ -169,18 +199,19 @@ def _extract_ashby(org: str, posting_id: str, url: str, timeout: int) -> Extract
       }
     }
     """
-    status_code, data = _http_post_json(
-        "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting",
-        {
-            "operationName": "ApiJobPosting",
-            "variables": {
-                "organizationHostedJobsPageName": org,
-                "jobPostingId": posting_id,
-            },
-            "query": query,
+    graphql_payload = {
+        "operationName": "ApiJobPosting",
+        "variables": {
+            "organizationHostedJobsPageName": org,
+            "jobPostingId": posting_id,
         },
-        timeout=timeout,
-    )
+        "query": query,
+    }
+    graphql_url = "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting"
+    if transport is not None:
+        status_code, data = _http_post_json(graphql_url, graphql_payload, timeout=timeout, transport=transport)
+    else:
+        status_code, data = _http_post_json(graphql_url, graphql_payload, timeout=timeout)
     if status_code >= 400 or not data:
         return ExtractedForm(
             url=url,
@@ -238,9 +269,19 @@ def _extract_ashby(org: str, posting_id: str, url: str, timeout: int) -> Extract
     )
 
 
-def _extract_greenhouse(org: str, job_id: str, url: str, timeout: int) -> ExtractedForm:
+def _extract_greenhouse(
+    org: str,
+    job_id: str,
+    url: str,
+    timeout: int,
+    *,
+    transport: HttpTransport | None = None,
+) -> ExtractedForm:
     api_url = f"https://boards-api.greenhouse.io/v1/boards/{org}/jobs/{job_id}?questions=true"
-    status_code, body = _http_get(api_url, timeout=timeout)
+    if transport is not None:
+        status_code, body = _http_get(api_url, timeout=timeout, transport=transport)
+    else:
+        status_code, body = _http_get(api_url, timeout=timeout)
     if status_code == 404:
         return ExtractedForm(
             url=url,
@@ -296,9 +337,19 @@ def _extract_greenhouse(org: str, job_id: str, url: str, timeout: int) -> Extrac
     )
 
 
-def _extract_workable(org: str, shortcode: str, url: str, timeout: int) -> ExtractedForm:
+def _extract_workable(
+    org: str,
+    shortcode: str,
+    url: str,
+    timeout: int,
+    *,
+    transport: HttpTransport | None = None,
+) -> ExtractedForm:
     api_url = f"https://apply.workable.com/api/v2/accounts/{org}/jobs/{shortcode}/form"
-    status_code, body = _http_get(api_url, timeout=timeout)
+    if transport is not None:
+        status_code, body = _http_get(api_url, timeout=timeout, transport=transport)
+    else:
+        status_code, body = _http_get(api_url, timeout=timeout)
     if status_code >= 400:
         return ExtractedForm(
             url=url,
@@ -334,9 +385,18 @@ def _extract_workable(org: str, shortcode: str, url: str, timeout: int) -> Extra
     )
 
 
-def _extract_hackernews(item_id: str, url: str, timeout: int) -> ExtractedForm:
+def _extract_hackernews(
+    item_id: str,
+    url: str,
+    timeout: int,
+    *,
+    transport: HttpTransport | None = None,
+) -> ExtractedForm:
     api_url = f"https://hacker-news.firebaseio.com/v0/item/{item_id}.json"
-    status_code, body = _http_get(api_url, timeout=timeout)
+    if transport is not None:
+        status_code, body = _http_get(api_url, timeout=timeout, transport=transport)
+    else:
+        status_code, body = _http_get(api_url, timeout=timeout)
     if status_code >= 400 or not body:
         return ExtractedForm(
             url=url,
@@ -503,7 +563,13 @@ def _match_tier1_url(url: str) -> tuple[str, tuple[str, ...]] | None:
     return None
 
 
-def extract_application_form(url: str, *, timeout: int = 12, _depth: int = 0) -> ExtractedForm:
+def extract_application_form(
+    url: str,
+    *,
+    timeout: int = 12,
+    _depth: int = 0,
+    transport: HttpTransport | None = None,
+) -> ExtractedForm:
     """Extract screening questions or apply metadata for a job URL (Tier 1 API -> Tier 2 HTTP)."""
     parsed = urllib.parse.urlparse(url)
     host = parsed.netloc.lower()
@@ -524,20 +590,20 @@ def extract_application_form(url: str, *, timeout: int = 12, _depth: int = 0) ->
         platform, args = t1
         try:
             if platform == "ashby":
-                return _extract_ashby(args[0], args[1], url, timeout)
+                return _extract_ashby(args[0], args[1], url, timeout, transport=transport)
             if platform == "greenhouse":
-                return _extract_greenhouse(args[0], args[1], url, timeout)
+                return _extract_greenhouse(args[0], args[1], url, timeout, transport=transport)
             if platform == "workable":
-                return _extract_workable(args[0], args[1], url, timeout)
+                return _extract_workable(args[0], args[1], url, timeout, transport=transport)
             if platform == "hackernews":
-                return _extract_hackernews(args[0], url, timeout)
+                return _extract_hackernews(args[0], url, timeout, transport=transport)
         except Exception as exc:  # noqa: BLE001
             return ExtractedForm(
                 url=url,
                 platform=platform,
                 tier="tier1_api",
                 status="error",
-                note=f"Tier 1 {platform} extractor error: {exc}",
+                note=f"Tier 1 {platform} extractor error: {redact_url_secrets(str(exc))}",
             )
 
     # Lever uses an SSR /apply page that Tier 2 parses cleanly
@@ -547,14 +613,17 @@ def extract_application_form(url: str, *, timeout: int = 12, _depth: int = 0) ->
 
     # Tier 2: Lightweight HTTP GET + SSR/Hydration + DOM Form Extractor
     try:
-        status_code, html_body = _http_get(fetch_url, timeout=timeout)
+        if transport is not None:
+            status_code, html_body = _http_get(fetch_url, timeout=timeout, transport=transport)
+        else:
+            status_code, html_body = _http_get(fetch_url, timeout=timeout)
     except Exception as exc:  # noqa: BLE001
         return ExtractedForm(
             url=url,
             platform=host or "web",
             tier="tier2_http",
             status="error",
-            note=f"HTTP fetch failed: {exc}",
+            note=f"HTTP fetch failed: {redact_url_secrets(str(exc))}",
         )
 
     if status_code in (401, 403, 404, 410):
@@ -586,7 +655,9 @@ def extract_application_form(url: str, *, timeout: int = 12, _depth: int = 0) ->
         for iframe_src in parser.iframes:
             abs_iframe = urllib.parse.urljoin(fetch_url, iframe_src)
             if _match_tier1_url(abs_iframe):
-                delegated = extract_application_form(abs_iframe, timeout=timeout, _depth=_depth + 1)
+                delegated = extract_application_form(
+                    abs_iframe, timeout=timeout, _depth=_depth + 1, transport=transport
+                )
                 delegated.note = f"Extracted via embedded iframe ({abs_iframe}). {delegated.note}".strip()
                 return delegated
 

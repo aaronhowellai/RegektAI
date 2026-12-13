@@ -125,7 +125,13 @@ def run_golden_eval(
             raw_score = cand.raw_score
             eff_score = cand.effective_score
             ko_flags = cand.regex_ko_flags
-            ver, _used = verify_job_with_fallback(cand, cfg, profile=prof, breaker=breaker)
+            ver, _used = verify_job_with_fallback(
+                cand,
+                cfg,
+                profile=prof,
+                breaker=breaker,
+                min_score_threshold=min_score_threshold,
+            )
             adj_score = ver.adjusted_score
             verdict = ver.true_verdict
             predicted = "APPLY" if (verdict != "SKIP" and adj_score >= min_score_threshold) else "SKIP"
