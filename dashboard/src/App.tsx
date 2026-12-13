@@ -4,7 +4,7 @@ import type { CurrencyCode, DashboardMetrics } from "./types";
 
 type EvalTab = "rubric" | "ko" | "models";
 
-const CONNECTOR_LABELS: Record<string, string> = {
+export const CONNECTOR_LABELS: Record<string, string> = {
   ashby: "Ashby",
   greenhouse: "Greenhouse",
   lever: "Lever",
@@ -14,12 +14,23 @@ const CONNECTOR_LABELS: Record<string, string> = {
   teamtailor: "Teamtailor",
   recruitee: "Recruitee",
   personio: "Personio",
+  rippling: "Rippling",
+  bamboohr: "BambooHR",
   hn_hiring: "HN Who is Hiring",
   remotive: "Remotive",
+  web_search_direct: "Web Search Direct",
+  google_jobs: "Google Jobs",
+  google_careers: "Google Careers",
+  amazon_jobs: "Amazon Jobs",
+  apple_jobs: "Apple Jobs",
+  netflix_jobs: "Netflix Jobs",
+  sitemap_careers: "Sitemap Careers",
 };
 
-function formatConnectorName(ats: string): string {
-  return CONNECTOR_LABELS[ats] ?? ats.replace("_", " ");
+export function formatConnectorName(ats: string): string {
+  const mapped = CONNECTOR_LABELS[ats];
+  if (mapped) return mapped;
+  return ats.replaceAll("_", " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
 function InfoIcon() {

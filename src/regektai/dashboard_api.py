@@ -14,8 +14,6 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.error import URLError
-from urllib.request import Request, urlopen
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +21,7 @@ from pydantic import BaseModel
 
 from regektai.config import RegektConfig, load_config
 from regektai.crawler import BoardTarget, load_board_registry
+from regektai.http_transport import HttpTransport, HttpTransportError
 from regektai.scorer import KO_PENALTIES, RUBRIC_WEIGHTS
 
 VERTICAL_META: dict[str, dict[str, str]] = {
@@ -141,16 +140,12 @@ def get_usd_to_gbp_rate() -> tuple[float, str]:
         return float(_FX_CACHE["rate"]), str(_FX_CACHE["source"])
 
     try:
-        req = Request(
-            "https://api.frankfurter.app/latest?from=USD&to=GBP",
-            headers={"User-Agent": "RegektAI-Dashboard/0.1"},
-        )
-        with urlopen(req, timeout=4.0) as resp:  # noqa: S310
-            payload = json.loads(resp.read().decode("utf-8"))
+        with HttpTransport(max_retries=1) as client:
+            payload = client.get_json("https://api.frankfurter.app/latest?from=USD&to=GBP", timeout=4.0)
         rate = float(payload["rates"]["GBP"])
         _FX_CACHE.update({"rate": rate, "fetched_at": now, "source": "ECB (frankfurter.app)"})
         return rate, "ECB (frankfurter.app)"
-    except (URLError, TimeoutError, KeyError, ValueError, OSError):
+    except (HttpTransportError, KeyError, ValueError, TypeError, OSError):
         fallback = float(_FX_CACHE["rate"] or 0.79)
         return fallback, "cached_fallback"
 
@@ -203,8 +198,8 @@ def _load_run_records(root: Path, boards: list[BoardTarget]) -> tuple[list[dict[
             with sqlite3.connect(db_path) as conn:
                 conn.row_factory = sqlite3.Row
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(seen_jobs)").fetchall()}
-                if "company" in cols and "score" in cols:
-                    rows = conn.execute("SELECT company, score, verdict, sent_in_email FROM seen_jobs").fetchall()
+                if {"company", "score", "verdict", "sent_in_digest"}.issubset(cols):
+                    rows = conn.execute("SELECT company, score, verdict, sent_in_digest FROM seen_jobs").fetchall()
                     for r in rows:
                         comp = str(r["company"] or "")
                         board = company_to_board.get(comp.lower())
@@ -214,7 +209,7 @@ def _load_run_records(root: Path, boards: list[BoardTarget]) -> tuple[list[dict[
                                 "vertical": board.vertical if board else "ai_startup",
                                 "ats": board.ats if board else "other",
                                 "score": float(r["score"] or 0.0),
-                                "returned": bool(r["sent_in_email"]) or str(r["verdict"] or "") != "SKIP",
+                                "returned": bool(r["sent_in_digest"]) or str(r["verdict"] or "") != "SKIP",
                             }
                         )
             if records:

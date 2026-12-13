@@ -224,3 +224,31 @@ def test_gcp_deploy_log_based_error_alert_policy_structure() -> None:
     rate_limit = strategy.get("notificationRateLimit")
     assert isinstance(rate_limit, dict) and str(rate_limit.get("period", "")).endswith("s")
     assert str(strategy.get("autoClose", "")).endswith("s")
+
+
+def test_dashboard_connector_labels_cover_all_crawler_connectors() -> None:
+    """Prevent dashboard/src/App.tsx CONNECTOR_LABELS from drifting behind crawler.CONNECTORS."""
+    app_tsx = Path("dashboard/src/App.tsx").read_text(encoding="utf-8")
+    match = re.search(
+        r"CONNECTOR_LABELS\s*:\s*Record<string,\s*string>\s*=\s*\{(.*?)\};",
+        app_tsx,
+        flags=re.DOTALL,
+    )
+    assert match is not None, "CONNECTOR_LABELS object not found in dashboard/src/App.tsx"
+    mapped_keys = set(re.findall(r"^\s*([a-z0-9_]+)\s*:", match.group(1), flags=re.MULTILINE))
+    expected_keys = set(CONNECTORS.keys())
+    missing = expected_keys - mapped_keys
+    assert not missing, f"Connectors missing from dashboard CONNECTOR_LABELS: {sorted(missing)}"
+    assert "replaceAll" in app_tsx
+
+
+def test_gcp_deploy_prep_normalization_delimiter_logging_trap_and_ci_container_smoke() -> None:
+    """Verify gcp_deploy.sh hardening (prep normalization, custom delimiter, logging API, EXIT trap) and CI container smoke."""
+    deploy_sh = Path("deploy/gcp_deploy.sh").read_text(encoding="utf-8")
+    assert "logging.googleapis.com" in deploy_sh
+    assert "trap 'rm -f" in deploy_sh
+    assert "1|true|yes)" in deploy_sh
+    assert 'ENV_VARS="^|^' in deploy_sh
+
+    ci_yml = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "docker run --rm regektai:ci-check run --dry-run --offline" in ci_yml

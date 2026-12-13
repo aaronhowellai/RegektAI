@@ -140,7 +140,12 @@ def parse_amazon_jobs_payload(
 ) -> list[RawATSJob]:
     """Parse amazon.jobs/en/search.json response."""
     jobs: list[RawATSJob] = []
-    for item in payload.get("jobs") or []:
+    if not isinstance(payload, dict):
+        return jobs
+    raw_jobs = payload.get("jobs")
+    if not isinstance(raw_jobs, list):
+        return jobs
+    for item in raw_jobs:
         if not isinstance(item, dict):
             continue
         title = str(item.get("title") or "").strip()
@@ -220,18 +225,27 @@ def fetch_amazon_jobs(
 
 def parse_apple_jobs_html(html_body: str, *, vertical: str = "junior_ai") -> list[RawATSJob]:
     """Parse UK Apple jobs from window.__staticRouterHydrationData SSR payload."""
-    m = re.search(r"window\.__staticRouterHydrationData\s*=\s*JSON\.parse\((.*?)\);", html_body, re.S)
-    if not m:
+    marker = re.search(r"window\.__staticRouterHydrationData\s*=\s*JSON\.parse\s*\(", html_body)
+    if not marker:
         return []
+    idx = marker.end()
+    while idx < len(html_body) and html_body[idx].isspace():
+        idx += 1
     try:
-        raw_str = json.loads(m.group(1))
+        raw_str, _ = json.JSONDecoder().raw_decode(html_body, idx)
         data = json.loads(raw_str) if isinstance(raw_str, str) else raw_str
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, ValueError, TypeError):
         return []
 
-    loader = (data.get("loaderData") or {}) if isinstance(data, dict) else {}
-    search_block = loader.get("search") or {}
-    results = search_block.get("searchResults") or []
+    if not isinstance(data, dict):
+        return []
+    raw_loader = data.get("loaderData")
+    loader = raw_loader if isinstance(raw_loader, dict) else {}
+    raw_search = loader.get("search")
+    search_block = raw_search if isinstance(raw_search, dict) else {}
+    results = search_block.get("searchResults")
+    if not isinstance(results, list):
+        return []
     jobs: list[RawATSJob] = []
     for item in results:
         if not isinstance(item, dict):
@@ -245,15 +259,18 @@ def parse_apple_jobs_html(html_body: str, *, vertical: str = "junior_ai") -> lis
         if not is_valid_https_url(url):
             continue
         locs: list[str] = []
-        for loc_obj in item.get("locations") or []:
-            if isinstance(loc_obj, dict):
-                name = str(loc_obj.get("name") or loc_obj.get("city") or "").strip()
-                country = str(loc_obj.get("countryName") or "").strip()
-                combined = ", ".join(p for p in (name, country) if p)
-                if combined and combined not in locs:
-                    locs.append(combined)
+        raw_locs = item.get("locations")
+        if isinstance(raw_locs, list):
+            for loc_obj in raw_locs:
+                if isinstance(loc_obj, dict):
+                    name = str(loc_obj.get("name") or loc_obj.get("city") or "").strip()
+                    country = str(loc_obj.get("countryName") or "").strip()
+                    combined = ", ".join(p for p in (name, country) if p)
+                    if combined and combined not in locs:
+                        locs.append(combined)
         location = "; ".join(locs) or "United Kingdom"
-        team_name = str((item.get("team") or {}).get("teamName") or "").strip()
+        team_obj = item.get("team")
+        team_name = str(team_obj.get("teamName") or "").strip() if isinstance(team_obj, dict) else ""
         summary = strip_html(str(item.get("jobSummary") or ""))
         jd_text = f"Team: {team_name}\n\n{summary}".strip() if team_name else summary
         posted_at = (
@@ -313,7 +330,12 @@ def parse_netflix_jobs_payload(payload: dict[str, Any], *, vertical: str = "juni
     so jobs carry posted_at=None and receive a +0.0 freshness bonus in compute_surface_score.
     """
     jobs: list[RawATSJob] = []
-    for item in payload.get("positions") or []:
+    if not isinstance(payload, dict):
+        return jobs
+    raw_positions = payload.get("positions")
+    if not isinstance(raw_positions, list):
+        return jobs
+    for item in raw_positions:
         if not isinstance(item, dict):
             continue
         title = str(item.get("name") or "").strip()

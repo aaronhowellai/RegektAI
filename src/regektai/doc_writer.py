@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 
+from regektai.models import is_valid_https_url
 from regektai.prep_generator import JobPrepResult
 
 
@@ -84,8 +85,9 @@ def render_prep_html(doc_title: str, results: list[JobPrepResult]) -> str:
 
     for r in actionable:
         chunks.append(f"<h1>{esc(r.company)} - {esc(r.title)}</h1>")
+        url_html = f"<a href='{esc(r.url)}'>{esc(r.url)}</a>" if is_valid_https_url(r.url) else esc(r.url)
         chunks.append(
-            f"<p class='meta'><b>URL:</b> <a href='{esc(r.url)}'>{esc(r.url)}</a><br>"
+            f"<p class='meta'><b>URL:</b> {url_html}<br>"
             f"<b>Platform:</b> {esc(r.platform)} | <b>Action:</b> {esc(r.action)}"
             + (f"<br><b>Note:</b> {esc(r.reason)}" if r.reason else "")
             + "</p>"
@@ -111,9 +113,10 @@ def render_prep_html(doc_title: str, results: list[JobPrepResult]) -> str:
     if skipped:
         chunks.append("<h2>Skipped (No Screening Questions)</h2><ul>")
         for r in skipped:
+            url_html = f"<a href='{esc(r.url)}'>{esc(r.url)}</a>" if is_valid_https_url(r.url) else esc(r.url)
             chunks.append(
                 f"<li>{esc(r.company)} - {esc(r.title)} "
-                f"(<a href='{esc(r.url)}'>{esc(r.url)}</a>)</li>"
+                f"({url_html})</li>"
             )
         chunks.append("</ul>")
 

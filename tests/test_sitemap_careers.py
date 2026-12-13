@@ -109,7 +109,7 @@ def test_fetch_sitemap_careers_jobs_stubbed_end_to_end(monkeypatch) -> None:
             <p>London, Old Street. Build full-stack TypeScript, React, Python, and AI workflows for managed homes
             with strong engineering ownership and automated CI/CD pipelines.</p></body></html>""",
     }
-    monkeypatch.setattr("regektai.sitemap_careers._http_get_text", lambda url, timeout=10.0: pages[url])
+    monkeypatch.setattr("regektai.sitemap_careers._http_get_text", lambda url, timeout=10.0, **_kw: pages[url])
 
     jobs, err = fetch_sitemap_careers_jobs(company="Cortile", domain="cortile.com", vertical="ai_startup")
     assert err is None

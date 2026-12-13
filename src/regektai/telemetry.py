@@ -42,6 +42,9 @@ def format_event(
     return f"[{stage}] {message}" + (f" | {extras}" if extras else "")
 
 
+_STDOUT_LOG_LOCK = threading.Lock()
+
+
 def log_event(
     stage: str,
     message: str,
@@ -51,7 +54,9 @@ def log_event(
 ) -> dict[str, Any]:
     """Emit a structured telemetry event to stdout (parsed automatically by GCP Cloud Logging)."""
     line = format_event(stage, message, severity=severity, **fields)
-    print(line, file=sys.stdout, flush=True)
+    with _STDOUT_LOG_LOCK:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
     return {"severity": severity.upper(), "stage": stage, "message": message, **fields}
 
 

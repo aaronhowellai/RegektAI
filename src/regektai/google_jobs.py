@@ -233,6 +233,33 @@ SOFT_404_MARKERS: tuple[str, ...] = (
 )
 
 
+def _normalize_host(host: str) -> str:
+    """Normalize a hostname without mangling domains starting with 'w' or honoring userinfo/ports."""
+    cleaned = (host or "").strip().lower()
+    if not cleaned:
+        return ""
+    if "://" in cleaned:
+        try:
+            cleaned = (urlparse(cleaned).hostname or "").strip().lower()
+        except ValueError:
+            return ""
+    else:
+        if "@" in cleaned:
+            cleaned = cleaned.rsplit("@", 1)[-1]
+        if ":" in cleaned and not cleaned.startswith("["):
+            cleaned = cleaned.split(":", 1)[0]
+    return cleaned.rstrip(".").removeprefix("www.")
+
+
+def _normalize_url_host(url: str) -> str:
+    """Extract and normalize the hostname of a URL using urlparse().hostname."""
+    try:
+        host = (urlparse(url).hostname or "").strip().lower().rstrip(".")
+    except ValueError:
+        return ""
+    return host.removeprefix("www.")
+
+
 def is_recruitment_agency(company: str) -> bool:
     """Return True if the listed company name looks like a third-party recruitment agency."""
     return bool(RECRUITMENT_AGENCY_RE.search(company or ""))
@@ -240,7 +267,7 @@ def is_recruitment_agency(company: str) -> bool:
 
 def _is_generic_board_host(host: str, company: str = "") -> bool:
     """Detect unknown job-board domains (e.g. jobilize.com) while allowing company subdomains like jobs.gsk.com."""
-    h = host.lower().lstrip("www.")
+    h = _normalize_host(host)
     parts = h.split(".")
     # Allow official company subdomains like jobs.gsk.com or careers.monzo.com when root matches company
     root = parts[-3] if len(parts) >= 3 and parts[-2] in ("co", "org", "ac", "gov") else (parts[-2] if len(parts) >= 2 else h)
@@ -263,7 +290,7 @@ def _looks_like_bare_index_path(url: str) -> bool:
 
 
 def _host_matches(host: str, domains: tuple[str, ...]) -> bool:
-    h = host.lower().lstrip("www.")
+    h = _normalize_host(host)
     return any(h == d or h.endswith(f".{d}") for d in domains)
 
 
@@ -272,13 +299,21 @@ def clean_apply_url(url: str) -> str:
     raw = html.unescape(url or "").strip()
     if not raw:
         return ""
-    parsed = urlparse(raw)
-    if parsed.netloc.lower().endswith("google.com") and parsed.path == "/url":
+    try:
+        parsed = urlparse(raw)
+        hostname = (parsed.hostname or "").lower()
+    except ValueError:
+        return ""
+    if (hostname == "google.com" or hostname.endswith(".google.com")) and parsed.path == "/url":
         qs = parse_qs(parsed.query)
         target = (qs.get("q") or qs.get("url") or [""])[0]
         if target.startswith(("http://", "https://")):
-            parsed = urlparse(target)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            try:
+                parsed = urlparse(target)
+                hostname = (parsed.hostname or "").lower()
+            except ValueError:
+                return ""
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or not hostname:
         return ""
     # Strip tracking query params while preserving meaningful IDs (e.g. gh_jid, job_id)
     qs_pairs = parse_qs(parsed.query, keep_blank_values=False)
@@ -289,8 +324,7 @@ def clean_apply_url(url: str) -> str:
 
 def classify_apply_url(url: str, company: str = "") -> int:
     """Rank an apply URL: 1=direct company site, 2=official ATS, 3=non-walled board, 4=walled/ignored."""
-    parsed = urlparse(url)
-    host = parsed.netloc.lower().lstrip("www.")
+    host = _normalize_url_host(url)
     if not host or _host_matches(host, SOCIAL_OR_IGNORE_DOMAINS):
         return 4
     if _host_matches(host, OFFICIAL_ATS_DOMAINS):
@@ -365,10 +399,17 @@ def _robots_allows(
     timeout: float = 5.0,
     transport: HttpTransport | None = None,
 ) -> bool:
-    parsed = urlparse(url)
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
+    try:
+        parsed = urlparse(url)
+        hostname = (parsed.hostname or "").strip().lower().rstrip(".")
+        port = parsed.port
+    except ValueError:
         return False
-    robots_url = f"https://{parsed.netloc}/robots.txt"
+    if parsed.scheme.lower() != "https" or not hostname:
+        return False
+    host_for_url = f"[{hostname}]" if ":" in hostname else hostname
+    robots_netloc = f"{host_for_url}:{port}" if port is not None and port != 443 else host_for_url
+    robots_url = f"https://{robots_netloc}/robots.txt"
     rp = RobotFileParser()
     headers = {"User-Agent": DEFAULT_USER_AGENT}
     try:
@@ -415,7 +456,7 @@ def _extract_second_hop_url(board_url: str, html_body: str, company: str) -> str
     if any(marker in low for marker in WAF_OR_CLOSED_MARKERS):
         return None
 
-    board_host = urlparse(board_url).netloc.lower().lstrip("www.")
+    board_host = _normalize_url_host(board_url)
     comp_tokens = _company_tokens(company)
     best: tuple[int, str] | None = None  # (priority, url) - lower priority number is better
 
@@ -426,7 +467,7 @@ def _extract_second_hop_url(board_url: str, html_body: str, company: str) -> str
         abs_url = clean_apply_url(urljoin(board_url, href))
         if not abs_url or not is_valid_https_url(abs_url):
             continue
-        host = urlparse(abs_url).netloc.lower().lstrip("www.")
+        host = _normalize_url_host(abs_url)
         if host == board_host or host.endswith(f".{board_host}"):
             continue
         tier = classify_apply_url(abs_url, company=company)

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import { App, CONNECTOR_LABELS, formatConnectorName } from "./App";
 import type { DashboardMetrics } from "./types";
 
 const MOCK_METRICS: DashboardMetrics = {
@@ -147,5 +147,19 @@ describe("RegektAI Dashboard", () => {
     expect(screen.getByText("OR-list languages")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Model Evals" }));
     expect(screen.getByText("muse-ember:low")).toBeInTheDocument();
+  });
+
+  it("formats all known connectors and title-cases unknown multi-underscore fallbacks", () => {
+    expect(formatConnectorName("web_search_direct")).toBe("Web Search Direct");
+    expect(formatConnectorName("rippling")).toBe("Rippling");
+    expect(formatConnectorName("bamboohr")).toBe("BambooHR");
+    expect(formatConnectorName("google_jobs")).toBe("Google Jobs");
+    expect(formatConnectorName("google_careers")).toBe("Google Careers");
+    expect(formatConnectorName("amazon_jobs")).toBe("Amazon Jobs");
+    expect(formatConnectorName("apple_jobs")).toBe("Apple Jobs");
+    expect(formatConnectorName("netflix_jobs")).toBe("Netflix Jobs");
+    expect(formatConnectorName("sitemap_careers")).toBe("Sitemap Careers");
+    expect(Object.keys(CONNECTOR_LABELS)).toHaveLength(20);
+    expect(formatConnectorName("custom_multi_part_ats")).toBe("Custom Multi Part Ats");
   });
 });

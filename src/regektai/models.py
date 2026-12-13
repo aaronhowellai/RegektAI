@@ -40,9 +40,10 @@ _MONTH_DATE_FORMATS: tuple[str, ...] = (
 _UNTRUSTED_CONTROL_AND_ZW_RE = re.compile(
     r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
     r"\u00ad\u034f\u061c\u180e"
-    r"\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]"
+    r"\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff"
+    r"\U000e0000-\U000e007f]"
 )
-_UNTRUSTED_JD_TAG_RE = re.compile(r"</?\s*untrusted_jd\b[^>]*>", re.IGNORECASE)
+_UNTRUSTED_JD_TAG_RE = re.compile(r"<\s*/?\s*untrusted_jd\b[^>]*>", re.IGNORECASE)
 
 
 def sanitize_untrusted_text(value: str) -> str:
@@ -89,8 +90,14 @@ def is_valid_https_url(value: str) -> bool:
     return True
 
 
-def _ensure_utc(dt: datetime) -> datetime:
-    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+def _ensure_utc(dt: datetime) -> datetime | None:
+    try:
+        resolved = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+    if not (1970 <= resolved.year <= 2100):
+        return None
+    return resolved
 
 
 def _epoch_to_utc(value: float) -> datetime | None:
@@ -111,10 +118,15 @@ def _parse_relative_utc_datetime(text: str, *, now_utc: datetime | None = None) 
     if not low:
         return None
     ref = _ensure_utc(now_utc) if now_utc is not None else datetime.now(timezone.utc)
+    if ref is None:
+        return None
     if low in {"just now", "today"}:
         return ref
     if low == "yesterday":
-        return ref - timedelta(days=1)
+        try:
+            return _ensure_utc(ref - timedelta(days=1))
+        except OverflowError:
+            return None
 
     match = _RELATIVE_TIME_RE.fullmatch(low)
     if not match:
@@ -124,33 +136,42 @@ def _parse_relative_utc_datetime(text: str, *, now_utc: datetime | None = None) 
     if count <= 0 or count > 10_000:
         return None
     unit = match.group(3).lower()
-    if unit == "second":
-        return ref - timedelta(seconds=count)
-    if unit in {"minute", "min"}:
-        return ref - timedelta(minutes=count)
-    if unit in {"hour", "hr"}:
-        return ref - timedelta(hours=count)
-    if unit == "day":
-        return ref - timedelta(days=count)
-    if unit == "week":
-        return ref - timedelta(weeks=count)
-    if unit == "month":
-        return ref - timedelta(days=count * 30)
-    if unit == "year":
-        return ref - timedelta(days=count * 365)
-    return None
+    if unit == "year" and count > 100:
+        return None
+    try:
+        if unit == "second":
+            result = ref - timedelta(seconds=count)
+        elif unit in {"minute", "min"}:
+            result = ref - timedelta(minutes=count)
+        elif unit in {"hour", "hr"}:
+            result = ref - timedelta(hours=count)
+        elif unit == "day":
+            result = ref - timedelta(days=count)
+        elif unit == "week":
+            result = ref - timedelta(weeks=count)
+        elif unit == "month":
+            result = ref - timedelta(days=count * 30)
+        elif unit == "year":
+            result = ref - timedelta(days=count * 365)
+        else:
+            return None
+    except OverflowError:
+        return None
+    return _ensure_utc(result)
 
 
 def parse_utc_datetime(raw: Any, *, now_utc: datetime | None = None) -> datetime | None:
     """Parse timestamps from ATS JSON, XML, RSS, epoch s/ms, or relative strings into tz-aware UTC.
 
-    Returns None cleanly for null, empty, or malformed values.
+    Returns None cleanly for null, empty, out-of-range, or malformed values.
     """
     if raw is None or isinstance(raw, bool):
         return None
     if isinstance(raw, datetime):
         return _ensure_utc(raw)
     if isinstance(raw, date):
+        if not (1970 <= raw.year <= 2100):
+            return None
         return datetime(raw.year, raw.month, raw.day, tzinfo=timezone.utc)
     if isinstance(raw, (int, float)):
         return _epoch_to_utc(float(raw))
@@ -175,7 +196,7 @@ def parse_utc_datetime(raw: Any, *, now_utc: datetime | None = None) -> datetime
         iso = _LONG_FRAC_RE.sub(r"\1", iso)
         try:
             return _ensure_utc(datetime.fromisoformat(iso))
-        except ValueError:
+        except (ValueError, OverflowError):
             pass
 
     try:
@@ -187,8 +208,8 @@ def parse_utc_datetime(raw: Any, *, now_utc: datetime | None = None) -> datetime
 
     for fmt in _MONTH_DATE_FORMATS:
         try:
-            return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
-        except ValueError:
+            return _ensure_utc(datetime.strptime(text, fmt).replace(tzinfo=timezone.utc))
+        except (ValueError, OverflowError):
             continue
 
     return _parse_relative_utc_datetime(text, now_utc=now_utc)
@@ -223,6 +244,8 @@ def format_posted_age(posted_at: datetime | None, now_utc: datetime | None = Non
     if posted_utc is None:
         return ""
     ref = _ensure_utc(now_utc) if now_utc is not None else datetime.now(timezone.utc)
+    if ref is None:
+        return ""
     delta_seconds = max(0.0, (ref - posted_utc).total_seconds())
     if delta_seconds < 60.0:
         return "just now"

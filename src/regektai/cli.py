@@ -5,9 +5,11 @@ from __future__ import annotations
 import argparse
 import os
 import signal
+import sys
 import threading
+import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_futures
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -23,7 +25,7 @@ from regektai.doc_writer import create_consolidated_google_doc, write_prep_previ
 from regektai.evaluator import run_golden_eval
 from regektai.form_extractor import extract_application_form
 from regektai.gmail_client import GmailClient, GmailClientError
-from regektai.http_transport import HttpTransport
+from regektai.http_transport import HttpTransport, redact_url_secrets
 from regektai.mailer import DigestMatchItem, DigestSkipItem, render_apple_digest, write_preview_html
 from regektai.models import JobCandidate, OverflowJobPayload, compute_surface_score
 from regektai.prep_generator import PREP_PROMPT_TEMPLATE, JobPrepResult, generate_job_prep, load_prep_context
@@ -45,6 +47,7 @@ from regektai.verifier import (
 OVERFLOW_SPACING_GRACE_MINUTES = 5
 CRAWL_STALENESS_HOURS = 26
 OVERFLOW_RANK_POOL_LIMIT = 200
+SIGTERM_WORKER_GRACE_SECONDS = 2.0
 AGGREGATOR_ATS_SOURCES: frozenset[str] = frozenset({"web_search_direct", "google_jobs"})
 
 
@@ -58,31 +61,79 @@ def _is_cloud_run() -> bool:
     return bool(os.getenv("CLOUD_RUN_JOB"))
 
 
+def _is_path_writable(path: Path) -> bool:
+    """Return True when the nearest existing ancestor directory of path is writable."""
+    resolved = path.resolve()
+    parent = resolved if resolved.is_dir() else resolved.parent
+    while not parent.exists():
+        next_parent = parent.parent
+        if next_parent == parent:
+            return False
+        parent = next_parent
+    return os.access(parent, os.W_OK)
+
+
 def _resolve_writable_output_path(path_str: str) -> Path:
-    """Redirect relative or /app preview writes to /tmp when running in Cloud Run."""
+    """Redirect relative, /app, or unwritable paths to /tmp/regektai."""
     path = Path(path_str)
-    if _is_cloud_run() and (not path.is_absolute() or str(path).startswith("/app/")):
+    resolved = path.resolve()
+    if _is_cloud_run() and (
+        not path.is_absolute() or str(resolved) == "/app" or str(resolved).startswith("/app/")
+    ):
+        return Path("/tmp/regektai") / path.name
+    if not _is_path_writable(resolved):
         return Path("/tmp/regektai") / path.name
     return path
 
 
-def _install_sigterm_handler(shutdown_event: threading.Event) -> Callable[[], None]:
-    """Install a SIGTERM handler setting shutdown_event within Cloud Run's 10s grace window."""
+def _install_sigterm_handler(
+    shutdown_event: threading.Event,
+    sigterm_state: dict[str, int | bool] | None = None,
+) -> Callable[[], None]:
+    """Install an async-signal-safe SIGTERM handler setting shutdown_event within Cloud Run's 10s grace window."""
     if threading.current_thread() is not threading.main_thread():
         return lambda: None
     previous = signal.getsignal(signal.SIGTERM)
 
     def _on_sigterm(signum: int, _frame: Any) -> None:
+        if sigterm_state is not None:
+            sigterm_state["signum"] = signum
         shutdown_event.set()
-        log_event(
-            "sigterm_received",
-            "Received SIGTERM; cancelling in-flight work and flushing partial summary",
-            severity="WARNING",
-            signal=signum,
-        )
 
     signal.signal(signal.SIGTERM, _on_sigterm)
     return lambda: signal.signal(signal.SIGTERM, previous)
+
+
+def _wait_for_detached_workers(grace_seconds: float) -> list[threading.Thread]:
+    """Wait briefly (<= grace_seconds) for non-daemon worker threads to exit, returning any still alive."""
+    deadline = time.monotonic() + max(0.0, grace_seconds)
+    while True:
+        alive = [
+            t
+            for t in threading.enumerate()
+            if t is not threading.main_thread() and t.is_alive() and not t.daemon
+        ]
+        if not alive:
+            return []
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.0:
+            return alive
+        alive[0].join(timeout=min(0.1, remaining))
+
+
+def _exit_if_detached_workers_on_sigterm(rc: int) -> None:
+    """Bypass CPython's concurrent.futures atexit thread join when SIGTERM leaves detached non-daemon workers."""
+    if rc != 143 or "PYTEST_CURRENT_TEST" in os.environ:
+        return
+    alive_workers = [
+        t
+        for t in threading.enumerate()
+        if t is not threading.main_thread() and t.is_alive() and not t.daemon
+    ]
+    if alive_workers:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(143)
 
 
 def _seen_items_from_log_entries(log_entries: list[RunLogEntry], *, day_uk: str, force_unsent: bool = False) -> list[dict[str, Any]]:
@@ -161,7 +212,17 @@ def _open_state_store(cfg: RegektConfig) -> StateStore:
             project=project,
             collection_prefix=cfg.storage.firestore_collection_prefix,
         )
-    return SQLiteStateStore(cfg.storage.sqlite_path)
+    requested_path = Path(cfg.storage.sqlite_path)
+    resolved_path = _resolve_writable_output_path(cfg.storage.sqlite_path)
+    if resolved_path != requested_path:
+        log_event(
+            "sqlite_ephemeral_redirect",
+            f"SQLite target path is not writable; redirecting to ephemeral {resolved_path}",
+            severity="WARNING",
+            requested_path=str(requested_path),
+            resolved_path=str(resolved_path),
+        )
+    return SQLiteStateStore(resolved_path)
 
 
 @dataclass
@@ -245,8 +306,13 @@ def crawl_and_filter(
         result.posted_at_total_count = len(raw_jobs)
         result.posted_at_present_count = sum(1 for rj in raw_jobs if rj.posted_at is not None)
 
+        if shutdown_event.is_set():
+            return result
+
         score_timer = StageTimer()
         for rj in raw_jobs:
+            if shutdown_event.is_set():
+                break
             if is_company_in_applied_set(rj.company, applied_companies):
                 result.skipped_applied_count += 1
                 continue
@@ -490,11 +556,11 @@ def deliver_digest(
     if args.send_live and not args.dry_run:
         prev_last_sent = store.get_last_digest_sent_at()
         sent_at_utc = _utc_now()
-        store.record_digest_sent_at(sent_at_utc)
         store.record_seen_jobs_batch(_seen_items_from_log_entries(partition.log_entries, day_uk=day_uk))
         store.enqueue_overflow_jobs_batch(
             [(p.fingerprint, p.to_storage_dict()) for p in partition.overflow_payloads]
         )
+        store.record_digest_sent_at(sent_at_utc)
 
         try:
             gmail = GmailClient()
@@ -505,16 +571,17 @@ def deliver_digest(
             store.delete_overflow_jobs([p.fingerprint for p in partition.overflow_payloads])
             store.restore_digest_sent_at(prev_last_sent)
             persist_ms = persist_timer.elapsed_ms()
+            safe_exc = redact_url_secrets(str(exc))
             log_event(
                 "digest_send_failed",
-                f"Digest Gmail send failed before delivery; rolled back batch: {exc}",
+                f"Digest Gmail send failed before delivery; rolled back batch: {safe_exc}",
                 severity="ERROR",
                 run_id=run_id,
                 rolled_back_seen=len(partition.log_entries),
                 rolled_back_overflow=len(partition.overflow_payloads),
                 duration_ms=persist_ms,
             )
-            print(f"[GMAIL SEND SKIPPED] {exc}")
+            print(f"[GMAIL SEND SKIPPED] {safe_exc}")
             return 1, persist_ms
 
         store.record_crawl_run_at(_utc_now())
@@ -527,23 +594,24 @@ def deliver_digest(
             )
         return 0, persist_timer.elapsed_ms()
 
-    if args.send_live or args.send_test:
+    if args.send_test:
         try:
             gmail = GmailClient()
             msg_id = gmail.send_digest(sender=cfg.recipient_email, recipient=cfg.recipient_email, digest=digest)
             print(f"Email sent to {cfg.recipient_email} (Gmail message ID: {msg_id})")
         except GmailClientError as exc:
             persist_ms = persist_timer.elapsed_ms()
+            safe_exc = redact_url_secrets(str(exc))
             log_event(
                 "digest_send_failed",
-                f"Digest Gmail send failed: {exc}",
+                f"Digest Gmail send failed: {safe_exc}",
                 severity="ERROR",
                 run_id=run_id,
                 rolled_back_seen=0,
                 rolled_back_overflow=0,
                 duration_ms=persist_ms,
             )
-            print(f"[GMAIL SEND SKIPPED] {exc}")
+            print(f"[GMAIL SEND SKIPPED] {safe_exc}")
             return 1, persist_ms
 
     return 0, persist_timer.elapsed_ms()
@@ -586,6 +654,7 @@ def _emit_run_complete(
     **extra: Any,
 ) -> None:
     """Emit a single structured run_complete telemetry event with compact bounded-cardinality fields."""
+    http_status_counts, http_retry_count, http_breaker_open_count = http_transport.stats_snapshot()
     log_event(
         "run_complete",
         message,
@@ -602,9 +671,9 @@ def _emit_run_complete(
         prep_ms=prep_ms,
         persist_ms=persist_ms,
         peak_rss_mb=get_peak_rss_mb(),
-        http_status_counts=dict(http_transport.status_counts),
-        http_retry_count=http_transport.retry_count,
-        http_breaker_open_count=http_transport.breaker_open_count,
+        http_status_counts=http_status_counts,
+        http_retry_count=http_retry_count,
+        http_breaker_open_count=http_breaker_open_count,
         llm_breaker_tripped=breaker.is_tripped,
         verifier_provider_counts=verifier_provider_counts,
         posted_at_coverage_pct=posted_at_coverage_pct,
@@ -667,7 +736,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 f"routine={routine_count} | critical={len(critical_alerts)} | applied_synced={synced_cos}"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[STAGE 0 TRIAGE SKIPPED - FAIL-SAFE] {exc}")
+            print(f"[STAGE 0 TRIAGE SKIPPED - FAIL-SAFE] {type(exc).__name__}: {redact_url_secrets(str(exc))}")
     triage_ms = triage_timer.elapsed_ms()
 
     profile = load_candidate_profile(args.profile)
@@ -692,9 +761,20 @@ def cmd_run(args: argparse.Namespace) -> int:
     run_mode = "dry_run_live_crawl" if (args.dry_run and args.live_crawl) else ("dry_run_sample" if args.dry_run else "live")
 
     shutdown_event = threading.Event()
-    restore_sigterm = _install_sigterm_handler(shutdown_event)
+    sigterm_state: dict[str, int | bool] = {}
+    restore_sigterm = _install_sigterm_handler(shutdown_event, sigterm_state)
     http_transport = HttpTransport(shutdown_event=shutdown_event)
     usage_tracker = LLMUsageTracker()
+
+    def _log_sigterm_if_needed() -> None:
+        if shutdown_event.is_set() and not sigterm_state.get("logged"):
+            sigterm_state["logged"] = True
+            log_event(
+                "sigterm_received",
+                "Received SIGTERM; cancelling in-flight work and flushing partial summary",
+                severity="WARNING",
+                signal=int(sigterm_state.get("signum", signal.SIGTERM)),
+            )
 
     try:
         # Prefetch applied_companies once per run (unifies SQLite/Firestore substring matching in memory)
@@ -714,6 +794,33 @@ def cmd_run(args: argparse.Namespace) -> int:
             else 0.0
         )
 
+        breaker = FallbackCircuitBreaker(threshold=cfg.llm_verifier.backup_circuit_breaker_threshold)
+
+        if shutdown_event.is_set():
+            _log_sigterm_if_needed()
+            _emit_run_complete(
+                "Pipeline run interrupted by SIGTERM; flushed partial summary without sending email",
+                severity="WARNING",
+                run_id=run_id,
+                git_sha=git_sha,
+                run_mode=run_mode,
+                crawl_res=crawl_res,
+                triage_ms=triage_ms,
+                score_dedup_ms=crawl_res.score_ms,
+                verify_ms=0,
+                prep_ms=0,
+                persist_ms=0,
+                http_transport=http_transport,
+                breaker=breaker,
+                verifier_provider_counts={},
+                posted_at_coverage_pct=posted_at_coverage_pct,
+                usage_tracker=usage_tracker,
+                run_timer=run_timer,
+                interrupted=True,
+                verified_partial=0,
+            )
+            return 143
+
         dedup_timer = StageTimer()
         scored_with_fp = dedupe_candidates(crawl_res.candidates)
 
@@ -729,8 +836,6 @@ def cmd_run(args: argparse.Namespace) -> int:
             eligible = eligible[:max_llm]
         score_dedup_ms = crawl_res.score_ms + dedup_timer.elapsed_ms()
 
-        breaker = FallbackCircuitBreaker(threshold=cfg.llm_verifier.backup_circuit_breaker_threshold)
-
         def _verify_stage2(cand: JobCandidate) -> tuple[Any, list[str], str] | None:
             if shutdown_event.is_set():
                 return None
@@ -742,6 +847,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 min_score_threshold=cfg.filtering.min_score_threshold,
                 run_id=run_id,
                 usage_tracker=usage_tracker,
+                shutdown_event=shutdown_event,
             )
             ver = enforce_verification_invariants(
                 ver,
@@ -762,6 +868,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                         cfg.llm_verifier,
                         profile=profile,
                         store=store,
+                        applied_companies=applied_companies,
                         min_score_threshold=cfg.filtering.min_score_threshold,
                         usage_tracker=usage_tracker,
                     )
@@ -770,7 +877,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                         min_score_threshold=cfg.filtering.min_score_threshold,
                     )
                 except Exception as exc:  # noqa: BLE001
-                    breaker.record_failure(f"agent_audit:{type(exc).__name__}")
+                    if not shutdown_event.is_set():
+                        breaker.record_failure(f"agent_audit:{type(exc).__name__}")
             return ver, tools_used, used_tag
 
         verify_timer = StageTimer()
@@ -784,16 +892,26 @@ def cmd_run(args: argparse.Namespace) -> int:
                     verify_pool.submit(_verify_stage2, c): (c, fp)
                     for c, fp in eligible
                 }
-                for fut in as_completed(futs):
+                pending = set(futs.keys())
+                while pending:
                     if shutdown_event.is_set():
                         interrupted_verify = True
                         break
-                    c, fp = futs[fut]
-                    result = fut.result()
-                    if result is None:
+                    done, pending = wait_futures(pending, timeout=0.25, return_when=FIRST_COMPLETED)
+                    if not done:
                         continue
-                    ver, tools_used, used_tag = result
-                    verified_pairs.append((c, fp, ver, tools_used, used_tag))
+                    for fut in done:
+                        if shutdown_event.is_set():
+                            interrupted_verify = True
+                            break
+                        c, fp = futs[fut]
+                        result = fut.result()
+                        if result is None:
+                            continue
+                        ver, tools_used, used_tag = result
+                        verified_pairs.append((c, fp, ver, tools_used, used_tag))
+                    if interrupted_verify:
+                        break
             finally:
                 verify_pool.shutdown(wait=not interrupted_verify, cancel_futures=interrupted_verify)
         verify_ms = verify_timer.elapsed_ms()
@@ -836,6 +954,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             )
 
         if shutdown_event.is_set():
+            _log_sigterm_if_needed()
             _complete(
                 "Pipeline run interrupted by SIGTERM; flushed partial summary without sending email",
                 severity="WARNING",
@@ -861,7 +980,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             now_utc=run_now_utc,
         )
 
-        if args.log_run and partition.log_entries and not _is_cloud_run():
+        if (
+            args.log_run
+            and partition.log_entries
+            and not _is_cloud_run()
+            and _is_path_writable(Path(args.log_path))
+        ):
             RunLogger(args.log_path).append_many(partition.log_entries)
 
         if not partition.matches and not cfg.filtering.send_if_empty:
@@ -922,6 +1046,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                         prep_context=prep_context,
                         breaker=breaker,
                         usage_tracker=usage_tracker,
+                        shutdown_event=shutdown_event,
                     )
 
                 prep_results: list[JobPrepResult] = []
@@ -931,19 +1056,31 @@ def cmd_run(args: argparse.Namespace) -> int:
                 try:
                     order = {prep_pool.submit(_prep_one, m): idx for idx, m in enumerate(partition.matches)}
                     indexed_results: list[tuple[int, JobPrepResult]] = []
-                    for fut in as_completed(order):
+                    pending_prep = set(order.keys())
+                    while pending_prep:
                         if shutdown_event.is_set():
                             interrupted_prep = True
                             break
-                        res = fut.result()
-                        if res is not None:
-                            indexed_results.append((order[fut], res))
+                        done_prep, pending_prep = wait_futures(
+                            pending_prep, timeout=0.25, return_when=FIRST_COMPLETED
+                        )
+                        if not done_prep:
+                            continue
+                        for fut in done_prep:
+                            if shutdown_event.is_set():
+                                interrupted_prep = True
+                                break
+                            res = fut.result()
+                            if res is not None:
+                                indexed_results.append((order[fut], res))
+                        if interrupted_prep:
+                            break
                     indexed_results.sort(key=lambda pair: pair[0])
                     prep_results = [r for _, r in indexed_results]
                 finally:
                     prep_pool.shutdown(wait=not interrupted_prep, cancel_futures=interrupted_prep)
 
-                if prep_results:
+                if prep_results and not shutdown_event.is_set():
                     actionable_count = sum(1 for r in prep_results if r.action != "SKIP_NO_SCREENING_QS")
                     skipped_prep_count = len(prep_results) - actionable_count
                     prep_doc_summary = f"{actionable_count} drafted, {skipped_prep_count} skipped"
@@ -963,10 +1100,11 @@ def cmd_run(args: argparse.Namespace) -> int:
                         )
                         print(f"Stage 3 Google Doc created: {prep_doc_url}")
             except Exception as exc:  # noqa: BLE001
-                print(f"[STAGE 3 PREP SKIPPED - FAIL-SAFE] {exc}")
+                print(f"[STAGE 3 PREP SKIPPED - FAIL-SAFE] {type(exc).__name__}: {redact_url_secrets(str(exc))}")
         prep_ms = prep_timer.elapsed_ms() if run_prep else 0
 
         if shutdown_event.is_set():
+            _log_sigterm_if_needed()
             _complete(
                 "Pipeline run interrupted by SIGTERM before email delivery; flushed partial summary",
                 severity="WARNING",
@@ -1021,8 +1159,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         )
         return 0
     finally:
+        if shutdown_event.is_set():
+            _log_sigterm_if_needed()
+            _wait_for_detached_workers(SIGTERM_WORKER_GRACE_SECONDS)
         http_transport.close()
         reset_llm_clients()
+        sys.stdout.flush()
         restore_sigterm()
 
 
@@ -1113,11 +1255,15 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
     for row in pending:
         try:
             payload = OverflowJobPayload.model_validate(row)
-        except ValidationError as exc:
+        except (ValidationError, OverflowError, ValueError, TypeError) as exc:
             fp = str(row.get("fingerprint") or "").strip() if isinstance(row, dict) else ""
             if fp:
                 poison_fps.append(fp)
-            first_err = exc.errors()[0]["msg"] if exc.errors() else str(exc)
+            first_err = (
+                exc.errors()[0]["msg"]
+                if isinstance(exc, ValidationError) and exc.errors()
+                else str(exc)
+            )
             log_event(
                 "overflow_poison",
                 "Quarantining corrupt overflow row",
@@ -1176,10 +1322,11 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
     # Dynamically re-rank pending overflow pool by freshness-weighted surface_score at drain time
     eligible.sort(
         key=lambda p: (
-            compute_surface_score(p.adjusted_score, p.posted_at, resolved_utc),
-            p.adjusted_score,
-        ),
-        reverse=True,
+            -compute_surface_score(p.adjusted_score, p.posted_at, resolved_utc),
+            -p.adjusted_score,
+            p.url.lower(),
+            p.fingerprint,
+        )
     )
     # Pop up to max_per_email (10) - zero minimum, so even 1 queued role sends once spaced
     batch = eligible[:max_batch]
@@ -1245,7 +1392,7 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
         except Exception as exc:  # noqa: BLE001
             log_event(
                 "overflow_prep_skipped",
-                f"Stage 3 overflow prep skipped fail-safe: {exc}",
+                f"Stage 3 overflow prep skipped fail-safe: {type(exc).__name__}: {redact_url_secrets(str(exc))}",
                 severity="WARNING",
                 drain_id=drain_id,
             )
@@ -1323,7 +1470,7 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
             store.restore_digest_sent_at(prev_last_sent)
             log_event(
                 "overflow_send_failed",
-                f"Overflow Gmail send failed before delivery; rolled back batch: {exc}",
+                f"Overflow Gmail send failed before delivery; rolled back batch: {redact_url_secrets(str(exc))}",
                 severity="ERROR",
                 drain_id=drain_id,
                 rolled_back_count=len(sent_fps),
@@ -1526,7 +1673,9 @@ def main() -> int:
     p_cfg.set_defaults(func=cmd_config)
 
     args = parser.parse_args()
-    return args.func(args)
+    rc = args.func(args)
+    _exit_if_detached_workers_on_sigterm(rc)
+    return rc
 
 
 if __name__ == "__main__":

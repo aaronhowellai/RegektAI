@@ -6,7 +6,11 @@ import hashlib
 from datetime import datetime, timezone
 from typing import Any
 
-from regektai.store import StateStore, normalize_company as normalise_company
+from regektai.store import (
+    StateStore,
+    is_company_in_applied_set,
+    normalize_company as normalise_company,
+)
 from regektai.telemetry import log_event
 
 FIRESTORE_BATCH_LIMIT = 500
@@ -73,7 +77,9 @@ class FirestoreStateStore(StateStore):
         if not norm:
             return False
         doc = self._applied_col.document(self._doc_id(norm)).get()
-        return bool(doc.exists)
+        if bool(doc.exists):
+            return True
+        return is_company_in_applied_set(company, self.get_applied_companies())
 
     def mark_company_applied(self, company: str, source: str = "gmail") -> None:
         norm = normalise_company(company)
@@ -297,12 +303,16 @@ class FirestoreStateStore(StateStore):
                 data["fingerprint"] = str(doc_id)
             items.append(data)
 
-        def _sort_key(item: dict[str, Any]) -> tuple[float, str]:
+        def _sort_key(item: dict[str, Any]) -> tuple[float, str, str]:
             try:
                 score = -float(item.get("adjusted_score", 0.0))
             except (TypeError, ValueError):
                 score = 0.0
-            return (score, str(item.get("queued_at_utc", "")))
+            return (
+                score,
+                str(item.get("queued_at_utc", "")),
+                str(item.get("fingerprint", "")),
+            )
 
         items.sort(key=_sort_key)
         return items[:limit]

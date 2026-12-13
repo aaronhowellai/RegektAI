@@ -20,6 +20,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from regektai.http_transport import HttpTransport, redact_url_secrets
+from regektai.models import is_valid_https_url
+
+_STRICT_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+_STRICT_SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -277,7 +281,9 @@ def _extract_greenhouse(
     *,
     transport: HttpTransport | None = None,
 ) -> ExtractedForm:
-    api_url = f"https://boards-api.greenhouse.io/v1/boards/{org}/jobs/{job_id}?questions=true"
+    encoded_org = urllib.parse.quote(org, safe="")
+    encoded_job_id = urllib.parse.quote(job_id, safe="")
+    api_url = f"https://boards-api.greenhouse.io/v1/boards/{encoded_org}/jobs/{encoded_job_id}?questions=true"
     if transport is not None:
         status_code, body = _http_get(api_url, timeout=timeout, transport=transport)
     else:
@@ -345,7 +351,9 @@ def _extract_workable(
     *,
     transport: HttpTransport | None = None,
 ) -> ExtractedForm:
-    api_url = f"https://apply.workable.com/api/v2/accounts/{org}/jobs/{shortcode}/form"
+    encoded_org = urllib.parse.quote(org, safe="")
+    encoded_shortcode = urllib.parse.quote(shortcode, safe="")
+    api_url = f"https://apply.workable.com/api/v2/accounts/{encoded_org}/jobs/{encoded_shortcode}/form"
     if transport is not None:
         status_code, body = _http_get(api_url, timeout=timeout, transport=transport)
     else:
@@ -454,7 +462,7 @@ class _SimpleFormParser(HTMLParser):
             href = attr_map.get("href", "").strip()
             if href.lower().startswith("mailto:"):
                 addr = href[7:].split("?")[0].strip()
-                if addr:
+                if addr and _STRICT_EMAIL_RE.fullmatch(addr):
                     self.mailto_links.append(addr)
             elif any(tok in href.lower() for tok in ("/apply", "#apply", "application")):
                 self.apply_links.append(href)
@@ -540,25 +548,45 @@ def _extract_hydration_hints(html_body: str) -> list[str]:
 
 
 def _match_tier1_url(url: str) -> tuple[str, tuple[str, ...]] | None:
+    if not is_valid_https_url(url):
+        return None
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() != "https":
+        return None
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    path = parsed.path or ""
+
     # Ashby: https://jobs.ashbyhq.com/<org>/<uuid>[/application]
-    m = re.search(r"jobs\.ashbyhq\.com/([^/]+)/([0-9a-fA-F-]{8,})", url)
-    if m:
-        return "ashby", (m.group(1), m.group(2))
+    if host == "jobs.ashbyhq.com":
+        m = re.fullmatch(r"/([^/]+)/([0-9a-fA-F-]{8,})(?:/application)?/?", path)
+        if m and _STRICT_SLUG_RE.fullmatch(m.group(1)) and m.group(1) not in (".", ".."):
+            return "ashby", (m.group(1), m.group(2))
+        return None
 
     # Greenhouse: https://(job-boards|boards).greenhouse.io/<org>/jobs/<id>
-    m = re.search(r"(?:job-boards|boards)\.greenhouse\.io/([^/]+)/jobs/(\d+)", url)
-    if m:
-        return "greenhouse", (m.group(1), m.group(2))
+    if host in ("boards.greenhouse.io", "job-boards.greenhouse.io"):
+        m = re.fullmatch(r"/([^/]+)/jobs/(\d+)/?", path)
+        if m and _STRICT_SLUG_RE.fullmatch(m.group(1)) and m.group(1) not in (".", ".."):
+            return "greenhouse", (m.group(1), m.group(2))
+        return None
 
     # Workable: https://apply.workable.com/<org>/j/<shortcode>
-    m = re.search(r"apply\.workable\.com/([^/]+)/j/([A-Za-z0-9]+)", url)
-    if m:
-        return "workable", (m.group(1), m.group(2))
+    if host == "apply.workable.com":
+        m = re.fullmatch(r"/([^/]+)/j/([A-Za-z0-9]+)/?", path)
+        if m and _STRICT_SLUG_RE.fullmatch(m.group(1)) and m.group(1) not in (".", ".."):
+            return "workable", (m.group(1), m.group(2))
+        return None
 
     # Hacker News: https://news.ycombinator.com/item?id=<id>
-    m = re.search(r"news\.ycombinator\.com/item\?id=(\d+)", url)
-    if m:
-        return "hackernews", (m.group(1),)
+    if host == "news.ycombinator.com" and path == "/item":
+        qs = urllib.parse.parse_qs(parsed.query)
+        item_ids = qs.get("id") or []
+        if item_ids and re.fullmatch(r"\d+", item_ids[0]):
+            return "hackernews", (item_ids[0],)
+        return None
 
     return None
 
@@ -571,10 +599,20 @@ def extract_application_form(
     transport: HttpTransport | None = None,
 ) -> ExtractedForm:
     """Extract screening questions or apply metadata for a job URL (Tier 1 API -> Tier 2 HTTP)."""
-    parsed = urllib.parse.urlparse(url)
-    host = parsed.netloc.lower()
+    if not is_valid_https_url(url):
+        return ExtractedForm(
+            url=redact_url_secrets(str(url or "")),
+            platform="invalid",
+            tier="blocked",
+            status="blocked",
+            apply_method="blocked",
+            note="Disallowed or malformed non-HTTPS job URL.",
+        )
 
-    if any(b in host for b in BLOCKED_HOSTS):
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+
+    if any(host == b or host.endswith(f".{b}") for b in BLOCKED_HOSTS):
         return ExtractedForm(
             url=url,
             platform=host,
@@ -608,7 +646,7 @@ def extract_application_form(
 
     # Lever uses an SSR /apply page that Tier 2 parses cleanly
     fetch_url = url
-    if "jobs.lever.co/" in url and not url.rstrip("/").endswith("/apply"):
+    if host == "jobs.lever.co" and not parsed.path.rstrip("/").endswith("/apply"):
         fetch_url = url.rstrip("/") + "/apply"
 
     # Tier 2: Lightweight HTTP GET + SSR/Hydration + DOM Form Extractor
@@ -654,11 +692,13 @@ def extract_application_form(
     if _depth < 1:
         for iframe_src in parser.iframes:
             abs_iframe = urllib.parse.urljoin(fetch_url, iframe_src)
-            if _match_tier1_url(abs_iframe):
+            if is_valid_https_url(abs_iframe) and _match_tier1_url(abs_iframe):
                 delegated = extract_application_form(
                     abs_iframe, timeout=timeout, _depth=_depth + 1, transport=transport
                 )
-                delegated.note = f"Extracted via embedded iframe ({abs_iframe}). {delegated.note}".strip()
+                delegated.note = (
+                    f"Extracted via embedded iframe ({redact_url_secrets(abs_iframe)}). {delegated.note}"
+                ).strip()
                 return delegated
 
     fields: list[FormField] = []

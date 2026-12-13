@@ -61,3 +61,5 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Verify production Dockerfile builds cleanly
         run: docker build --no-cache -t regektai:ci-check .
+      - name: Smoke-test read-only container execution (offline dry-run)
+        run: docker run --rm regektai:ci-check run --dry-run --offline

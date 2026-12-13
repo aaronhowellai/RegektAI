@@ -4,6 +4,10 @@
 #   PROJECT_ID=<your-gcp-project> RECIPIENT_NAME=<Name> RECIPIENT_EMAIL=<email> ./deploy/gcp_deploy.sh
 set -euo pipefail
 
+CLEANUP_POLICY_FILE=""
+ALERT_POLICY_FILE=""
+trap 'rm -f "${CLEANUP_POLICY_FILE:-}" "${ALERT_POLICY_FILE:-}"' EXIT
+
 PROJECT_ID="${PROJECT_ID:?Set PROJECT_ID=<your-gcp-project>}"
 REGION="${REGION:-europe-west2}"
 REPO_NAME="${REPO_NAME:-regektai}"
@@ -26,6 +30,7 @@ gcloud services enable \
   artifactregistry.googleapis.com \
   secretmanager.googleapis.com \
   firestore.googleapis.com \
+  logging.googleapis.com \
   monitoring.googleapis.com \
   --project="${PROJECT_ID}"
 
@@ -90,9 +95,14 @@ fi
 
 echo "=== 5. Deploying Cloud Run Job (${JOB_NAME}) ==="
 # Default false (matches ApplicationPrepConfig.enabled=false and docs/STATUS.md);
-# override with ENABLE_APPLICATION_PREP=true to enable Stage 3 prep docs.
-ENABLE_APPLICATION_PREP="${ENABLE_APPLICATION_PREP:-false}"
-ENV_VARS="REGEKTAI_STORAGE_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},REGEKTAI_RECIPIENT_NAME=${RECIPIENT_NAME},REGEKTAI_RECIPIENT_EMAIL=${RECIPIENT_EMAIL},REGEKTAI_ENABLE_APPLICATION_PREP=${ENABLE_APPLICATION_PREP},REGEKTAI_GIT_SHA=${GIT_SHA}"
+# override with ENABLE_APPLICATION_PREP=true (or 1/yes) to enable Stage 3 prep docs.
+RAW_ENABLE_PREP="$(printf '%s' "${ENABLE_APPLICATION_PREP:-false}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+case "${RAW_ENABLE_PREP}" in
+  1|true|yes) ENABLE_APPLICATION_PREP="true" ;;
+  *) ENABLE_APPLICATION_PREP="false" ;;
+esac
+# Use non-comma delimiter (^|^) so commas in RECIPIENT_NAME or @ in RECIPIENT_EMAIL never split env pairs.
+ENV_VARS="^|^REGEKTAI_STORAGE_BACKEND=firestore|GOOGLE_CLOUD_PROJECT=${PROJECT_ID}|REGEKTAI_RECIPIENT_NAME=${RECIPIENT_NAME}|REGEKTAI_RECIPIENT_EMAIL=${RECIPIENT_EMAIL}|REGEKTAI_ENABLE_APPLICATION_PREP=${ENABLE_APPLICATION_PREP}|REGEKTAI_GIT_SHA=${GIT_SHA}"
 SECRETS="OPENAI_API_KEY=regektai-openai-api-key:latest,OPENROUTER_API_KEY=regektai-openrouter-api-key:latest,GMAIL_TOKEN_JSON=regektai-gmail-token:latest,REGEKTAI_CV_TEXT=regektai-cv-text:latest,REGEKTAI_CANDIDATE_PROFILE_YAML=regektai-candidate-profile:latest"
 if [ "${ENABLE_APPLICATION_PREP}" = "true" ]; then
   SECRETS="${SECRETS},DRIVE_TOKEN_JSON=regektai-drive-token:latest,REGEKTAI_PREP_CONTEXT=regektai-prep-context:latest"

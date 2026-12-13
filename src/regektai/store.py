@@ -406,7 +406,7 @@ class SQLiteStateStore(StateStore):
                 """
                 SELECT fingerprint, payload_json FROM overflow_queue
                 WHERE status = 'pending'
-                ORDER BY adjusted_score DESC, queued_at_utc ASC
+                ORDER BY adjusted_score DESC, queued_at_utc ASC, fingerprint ASC
                 LIMIT ?
                 """,
                 (limit,),

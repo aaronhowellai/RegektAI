@@ -17,6 +17,7 @@ Provides:
 
 from __future__ import annotations
 
+import http.cookiejar
 import ipaddress
 import json
 import random
@@ -24,6 +25,7 @@ import re
 import socket
 import threading
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -31,6 +33,7 @@ from importlib import metadata as importlib_metadata
 from typing import Any, Callable, Literal
 from urllib.parse import urljoin, urlsplit
 
+import httpcore
 import httpx
 
 from regektai import __version__ as _FALLBACK_VERSION
@@ -73,11 +76,21 @@ CROSS_ORIGIN_STRIP_HEADERS: frozenset[str] = frozenset(
 HTML_MEDIA_TYPES: frozenset[str] = frozenset({"text/html", "application/xhtml+xml"})
 
 _SECRET_QUERY_PARAM_RE = re.compile(
-    r"(?i)([?&](?:api_key|apikey|key|token|access_token)=)([^&\s'\"<>#;)\]]+)"
+    r"(?i)([?&](?:api_key|apikey|key|token|access_token|secret)=)([^&\s'\"<>#;)\]]+)"
+)
+_SECRET_ENCODED_QUERY_PARAM_RE = re.compile(
+    r"(?i)((?:%3F|%26)(?:api_key|apikey|key|token|access_token|secret)%3D)((?:(?!%26|%23|%20|%0[ad]|%3[ce])[^&\s'\"<>#;)\]])+)"
+)
+_SECRET_BEARER_RE = re.compile(
+    r"(?i)(\bauthorization['\"]?\s*[:=]\s*['\"]?bearer\s+)([^\s'\"<>#;,}\]]+)"
+)
+_SECRET_API_HEADER_RE = re.compile(
+    r"(?i)(\b(?:x-api-key|x-subscription-token)['\"]?\s*[:=]\s*['\"]?)([^\s'\"<>#;,}\]]+)"
 )
 _HTML_SNIFF_RE = re.compile(r"^\s*(?:<!doctype\s+html|<html\b)", re.IGNORECASE)
 
 ResolverFn = Callable[[str, int], list[Any]]
+RedirectValidatorFn = Callable[[str], bool]
 ExpectedKind = Literal["json", "xml", "html", "text"]
 
 
@@ -101,10 +114,15 @@ USER_AGENT: str = build_user_agent()
 
 
 def redact_url_secrets(text: str) -> str:
-    """Redact sensitive query parameter values (api_key, key, token, etc.) in URLs or error strings."""
+    """Redact sensitive query params (raw/encoded) and auth header values in URLs or error strings."""
     if not text:
         return text
-    return _SECRET_QUERY_PARAM_RE.sub(r"\1REDACTED", str(text))
+    cleaned = str(text)
+    cleaned = _SECRET_QUERY_PARAM_RE.sub(r"\1REDACTED", cleaned)
+    cleaned = _SECRET_ENCODED_QUERY_PARAM_RE.sub(r"\1REDACTED", cleaned)
+    cleaned = _SECRET_BEARER_RE.sub(r"\1REDACTED", cleaned)
+    cleaned = _SECRET_API_HEADER_RE.sub(r"\1REDACTED", cleaned)
+    return cleaned
 
 
 class HttpTransportError(OSError):
@@ -143,7 +161,7 @@ class HttpStatusError(HttpTransportError):
     ) -> None:
         self.status_code = int(status_code)
         self.url = redact_url_secrets(url)
-        self.body = body
+        self.body = redact_url_secrets(body)
         self.headers = headers or httpx.Headers()
         super().__init__(f"HTTP {self.status_code} for {self.url}")
 
@@ -195,6 +213,7 @@ def is_public_ip(raw_ip: str) -> bool:
         and not addr.is_link_local
         and not addr.is_reserved
         and not addr.is_unspecified
+        and not getattr(addr, "is_site_local", False)
     )
 
 
@@ -331,6 +350,86 @@ class _HostBreakerState:
     consecutive_failures: int = 0
     opened_at: float | None = None
     half_open_in_flight: bool = False
+    generation: int = 0
+    probe_token: int | None = None
+
+
+class _RejectAllCookiePolicy(http.cookiejar.DefaultCookiePolicy):
+    """Cookie policy blocking all Set-Cookie storage and Cookie replay on shared clients."""
+
+    def set_ok(self, cookie: Any, request: Any) -> bool:
+        return False
+
+    def return_ok(self, cookie: Any, request: Any) -> bool:
+        return False
+
+
+class _SSRFValidatingSyncBackend(httpcore.SyncBackend):
+    """SyncBackend resolving DNS at TCP connect time, blocking non-public IPs, and pinning connect IP.
+
+    TLS SNI and certificate hostname verification stay bound to the original hostname because
+    httpcore calls start_tls(..., server_hostname=origin_host) after connect_tcp().
+    """
+
+    def __init__(self, *, resolver: ResolverFn | None = None) -> None:
+        self._resolver = resolver
+
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[Any] | None = None,
+    ) -> httpcore.NetworkStream:
+        clean_host = host.strip().lower().rstrip(".")
+        literal_candidate = clean_host.strip("[]")
+        try:
+            ipaddress.ip_address(literal_candidate)
+            is_literal = True
+        except ValueError:
+            is_literal = False
+
+        if is_literal:
+            if not is_public_ip(literal_candidate):
+                raise SSRFBlockedError(f"Blocked non-global IP literal {literal_candidate!r}")
+            target_ips = [literal_candidate]
+        else:
+            resolve_fn = self._resolver if self._resolver is not None else _default_dns_resolver
+            try:
+                addrinfos = resolve_fn(clean_host, port)
+            except UnicodeError as exc:
+                raise SSRFBlockedError(f"Invalid hostname {clean_host!r}: {exc}") from exc
+            except OSError as exc:
+                raise httpcore.ConnectError(f"DNS lookup failed for {clean_host}: {exc}") from exc
+            if not addrinfos:
+                raise httpcore.ConnectError(f"DNS lookup returned no addresses for {clean_host}")
+            target_ips = []
+            for entry in addrinfos:
+                sockaddr = entry[4] if isinstance(entry, (tuple, list)) and len(entry) >= 5 else None
+                raw_ip = str(sockaddr[0]) if isinstance(sockaddr, (tuple, list)) and sockaddr else str(entry)
+                if not is_public_ip(raw_ip):
+                    raise SSRFBlockedError(f"Blocked non-global resolved IP {raw_ip!r} for host {clean_host!r}")
+                ip_str = raw_ip.split("%", 1)[0].strip().strip("[]")
+                if ip_str not in target_ips:
+                    target_ips.append(ip_str)
+
+        last_exc: Exception | None = None
+        for ip_str in target_ips:
+            try:
+                return super().connect_tcp(
+                    ip_str,
+                    port,
+                    timeout=timeout,
+                    local_address=local_address,
+                    socket_options=socket_options,
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                last_exc = exc
+                continue
+        if last_exc is not None:
+            raise last_exc
+        raise httpcore.ConnectError(f"Unable to connect to {clean_host}:{port}")
 
 
 class HttpTransport:
@@ -388,21 +487,39 @@ class HttpTransport:
 
         self._breaker_lock = threading.Lock()
         self._host_breakers: dict[str, _HostBreakerState] = {}
+        self._next_probe_token: int = 0
 
         self._stats_lock = threading.Lock()
         self.retry_count: int = 0
         self.breaker_open_count: int = 0
         self.status_counts: dict[str, int] = {}
 
+        cookie_jar = http.cookiejar.CookieJar(policy=_RejectAllCookiePolicy())
         client_kwargs: dict[str, Any] = {
             "timeout": self.timeout,
             "verify": True,
+            "trust_env": False,
             "follow_redirects": False,
+            "cookies": cookie_jar,
         }
         if transport is not None:
             client_kwargs["transport"] = transport
         else:
-            client_kwargs["limits"] = self.limits
+            default_transport = httpx.HTTPTransport(
+                verify=True,
+                trust_env=False,
+                limits=self.limits,
+            )
+            default_transport._pool = httpcore.ConnectionPool(
+                ssl_context=default_transport._pool._ssl_context,
+                max_connections=self.limits.max_connections,
+                max_keepalive_connections=self.limits.max_keepalive_connections,
+                keepalive_expiry=self.limits.keepalive_expiry,
+                http1=True,
+                http2=False,
+                network_backend=_SSRFValidatingSyncBackend(resolver=self._resolver),
+            )
+            client_kwargs["transport"] = default_transport
 
         self._client = httpx.Client(**client_kwargs)
 
@@ -415,6 +532,11 @@ class HttpTransport:
     def close(self) -> None:
         self._client.close()
 
+    def stats_snapshot(self) -> tuple[dict[str, int], int, int]:
+        """Return a thread-safe snapshot of (status_counts, retry_count, breaker_open_count)."""
+        with self._stats_lock:
+            return dict(self.status_counts), self.retry_count, self.breaker_open_count
+
     def _get_host_semaphore(self, host: str) -> threading.BoundedSemaphore:
         key = host.lower()
         with self._sem_lock:
@@ -425,14 +547,16 @@ class HttpTransport:
                 self._host_semaphores[key] = sem
             return sem
 
-    def _breaker_before_request(self, host: str) -> bool:
-        """Check per-host circuit breaker. Returns True if this request is a half-open probe."""
+    def _breaker_before_request(self, host: str) -> tuple[bool, int, int | None]:
+        """Check per-host circuit breaker. Returns (is_probe, generation, probe_token)."""
         key = host.lower()
-        now = self._monotonic()
         with self._breaker_lock:
+            now = self._monotonic()
             state = self._host_breakers.get(key)
-            if state is None or state.opened_at is None:
-                return False
+            if state is None:
+                return False, 0, None
+            if state.opened_at is None:
+                return False, state.generation, None
             elapsed = now - state.opened_at
             if elapsed < self.breaker_cooldown_seconds:
                 with self._stats_lock:
@@ -445,37 +569,77 @@ class HttpTransport:
                     self.breaker_open_count += 1
                 raise CircuitBreakerOpenError(f"Circuit breaker half-open probe already in flight for host {key}")
             state.half_open_in_flight = True
-            return True
+            self._next_probe_token += 1
+            token = self._next_probe_token
+            state.probe_token = token
+            return True, state.generation, token
 
-    def _breaker_record_success(self, host: str) -> None:
+    def _breaker_record_success(
+        self,
+        host: str,
+        *,
+        is_probe: bool = False,
+        request_gen: int | None = None,
+        probe_token: int | None = None,
+    ) -> None:
         key = host.lower()
         with self._breaker_lock:
             state = self._host_breakers.get(key)
-            if state is not None:
+            if state is None:
+                return
+            if is_probe:
+                if probe_token is not None and state.probe_token != probe_token:
+                    return
                 state.consecutive_failures = 0
                 state.opened_at = None
                 state.half_open_in_flight = False
+                state.probe_token = None
+                state.generation += 1
+                return
+            if state.opened_at is not None:
+                return
+            if request_gen is not None and request_gen != state.generation:
+                return
+            state.consecutive_failures = 0
 
-    def _breaker_record_transient_failure(self, host: str, *, is_probe: bool) -> None:
+    def _breaker_record_transient_failure(
+        self,
+        host: str,
+        *,
+        is_probe: bool,
+        request_gen: int | None = None,
+        probe_token: int | None = None,
+    ) -> None:
         key = host.lower()
-        now = self._monotonic()
         with self._breaker_lock:
+            now = self._monotonic()
             state = self._host_breakers.setdefault(key, _HostBreakerState())
             if is_probe:
+                if probe_token is not None and state.probe_token != probe_token:
+                    return
                 state.opened_at = now
                 state.half_open_in_flight = False
+                state.probe_token = None
+                state.generation += 1
+                return
+            if state.opened_at is not None:
+                return
+            if request_gen is not None and request_gen != state.generation:
                 return
             state.consecutive_failures += 1
             if state.consecutive_failures >= self.breaker_failure_threshold:
                 state.opened_at = now
+                state.generation += 1
 
-    def _breaker_release_probe(self, host: str) -> None:
+    def _breaker_release_probe(self, host: str, probe_token: int | None = None) -> None:
         """Release half-open probe lock when aborted by non-host error (e.g. SSRF or shutdown)."""
         key = host.lower()
         with self._breaker_lock:
             state = self._host_breakers.get(key)
             if state is not None and state.half_open_in_flight:
-                state.half_open_in_flight = False
+                if probe_token is None or state.probe_token == probe_token:
+                    state.half_open_in_flight = False
+                    state.probe_token = None
 
     def _resolve_timeout(self, timeout: float | httpx.Timeout | None) -> httpx.Timeout:
         if timeout is None:
@@ -539,6 +703,7 @@ class HttpTransport:
         headers: dict[str, str],
         content: bytes | None,
         timeout: httpx.Timeout,
+        redirect_validator: RedirectValidatorFn | None = None,
     ) -> HttpResponse:
         current_method = method.upper()
         current_url = url
@@ -579,6 +744,10 @@ class HttpTransport:
                             next_url, next_host = validate_outbound_url(
                                 next_raw, allow_http=self.allow_http, resolver=self._resolver
                             )
+                            if redirect_validator is not None and not redirect_validator(next_url):
+                                raise SSRFBlockedError(
+                                    f"Redirect target blocked by policy: {redact_url_secrets(next_url)}"
+                                )
                             next_origin = _origin_of(next_url)
                             if next_origin != prev_origin:
                                 current_headers = _strip_cross_origin_headers(current_headers)
@@ -652,6 +821,7 @@ class HttpTransport:
         timeout: float | httpx.Timeout | None = None,
         expected_kind: ExpectedKind | None = None,
         raise_for_status: bool = True,
+        redirect_validator: RedirectValidatorFn | None = None,
     ) -> HttpResponse:
         """Execute an outbound HTTP request with SSRF validation, retries, breaker, and 5 MiB body cap."""
         req_headers: dict[str, str] = {"User-Agent": USER_AGENT}
@@ -670,7 +840,7 @@ class HttpTransport:
         validated_url, initial_host = validate_outbound_url(
             url, allow_http=self.allow_http, resolver=self._resolver
         )
-        is_probe = self._breaker_before_request(initial_host)
+        is_probe, request_gen, probe_token = self._breaker_before_request(initial_host)
         probe_settled = False
         try:
             resolved_timeout = self._resolve_timeout(timeout)
@@ -681,6 +851,10 @@ class HttpTransport:
 
             for attempt in range(attempts):
                 try:
+                    if attempt > 0:
+                        validated_url, _ = validate_outbound_url(
+                            url, allow_http=self.allow_http, resolver=self._resolver
+                        )
                     resp = self._send_with_redirects(
                         method,
                         validated_url,
@@ -688,6 +862,7 @@ class HttpTransport:
                         headers=req_headers,
                         content=body_bytes,
                         timeout=resolved_timeout,
+                        redirect_validator=redirect_validator,
                     )
                 except (SSRFBlockedError, ResponseTooLargeError, HttpTransportError):
                     raise
@@ -697,19 +872,29 @@ class HttpTransport:
                         if self._shutdown_event is not None and self._shutdown_event.is_set():
                             raise HttpTransportError(
                                 f"Request cancelled due to shutdown: {redact_url_secrets(validated_url)}"
-                            ) from exc
+                            ) from None
                         with self._stats_lock:
                             self.retry_count += 1
                         if self._wait_retry_delay(self._compute_retry_delay(attempt, None)):
                             raise HttpTransportError(
                                 f"Request cancelled due to shutdown: {redact_url_secrets(validated_url)}"
-                            ) from exc
+                            ) from None
                         continue
-                    self._breaker_record_transient_failure(initial_host, is_probe=is_probe)
+                    self._breaker_record_transient_failure(
+                        initial_host,
+                        is_probe=is_probe,
+                        request_gen=request_gen,
+                        probe_token=probe_token,
+                    )
                     probe_settled = True
                     raise HttpTransportError(
-                        f"HTTP transport error for {redact_url_secrets(validated_url)}: {exc}"
-                    ) from exc
+                        f"HTTP transport error for {redact_url_secrets(validated_url)}: {redact_url_secrets(str(exc))}"
+                    ) from None
+                except (httpx.HTTPError, httpx.StreamError) as exc:
+                    raise HttpTransportError(
+                        f"HTTP protocol error for {redact_url_secrets(validated_url)}: "
+                        f"{type(exc).__name__}: {redact_url_secrets(str(exc))}"
+                    ) from None
 
                 self._record_status(resp.status_code)
                 last_resp = resp
@@ -728,7 +913,12 @@ class HttpTransport:
                                 f"Request cancelled due to shutdown: {redact_url_secrets(validated_url)}"
                             )
                         continue
-                    self._breaker_record_transient_failure(initial_host, is_probe=is_probe)
+                    self._breaker_record_transient_failure(
+                        initial_host,
+                        is_probe=is_probe,
+                        request_gen=request_gen,
+                        probe_token=probe_token,
+                    )
                     probe_settled = True
                     if raise_for_status:
                         raise HttpStatusError(
@@ -740,7 +930,12 @@ class HttpTransport:
                     return resp
 
                 # Non-transient response (2xx or non-429 4xx): host is reachable and healthy
-                self._breaker_record_success(initial_host)
+                self._breaker_record_success(
+                    initial_host,
+                    is_probe=is_probe,
+                    request_gen=request_gen,
+                    probe_token=probe_token,
+                )
                 probe_settled = True
                 if raise_for_status and resp.status_code >= 400:
                     raise HttpStatusError(
@@ -754,7 +949,12 @@ class HttpTransport:
                 return resp
 
             if last_resp is not None:
-                self._breaker_record_transient_failure(initial_host, is_probe=is_probe)
+                self._breaker_record_transient_failure(
+                    initial_host,
+                    is_probe=is_probe,
+                    request_gen=request_gen,
+                    probe_token=probe_token,
+                )
                 probe_settled = True
                 if raise_for_status and last_resp.status_code >= 400:
                     raise HttpStatusError(
@@ -765,14 +965,19 @@ class HttpTransport:
                     )
                 return last_resp
 
-            self._breaker_record_transient_failure(initial_host, is_probe=is_probe)
+            self._breaker_record_transient_failure(
+                initial_host,
+                is_probe=is_probe,
+                request_gen=request_gen,
+                probe_token=probe_token,
+            )
             probe_settled = True
             raise HttpTransportError(
-                f"HTTP request failed for {redact_url_secrets(validated_url)}: {last_exc}"
+                f"HTTP request failed for {redact_url_secrets(validated_url)}: {redact_url_secrets(str(last_exc))}"
             )
         finally:
             if is_probe and not probe_settled:
-                self._breaker_release_probe(initial_host)
+                self._breaker_release_probe(initial_host, probe_token)
 
     def get(
         self,
@@ -782,6 +987,7 @@ class HttpTransport:
         timeout: float | httpx.Timeout | None = None,
         expected_kind: ExpectedKind | None = None,
         raise_for_status: bool = True,
+        redirect_validator: RedirectValidatorFn | None = None,
     ) -> HttpResponse:
         return self.request(
             "GET",
@@ -790,6 +996,7 @@ class HttpTransport:
             timeout=timeout,
             expected_kind=expected_kind,
             raise_for_status=raise_for_status,
+            redirect_validator=redirect_validator,
         )
 
     def post(
@@ -802,6 +1009,7 @@ class HttpTransport:
         timeout: float | httpx.Timeout | None = None,
         expected_kind: ExpectedKind | None = None,
         raise_for_status: bool = True,
+        redirect_validator: RedirectValidatorFn | None = None,
     ) -> HttpResponse:
         return self.request(
             "POST",
@@ -812,6 +1020,7 @@ class HttpTransport:
             timeout=timeout,
             expected_kind=expected_kind,
             raise_for_status=raise_for_status,
+            redirect_validator=redirect_validator,
         )
 
     def get_text(
@@ -821,6 +1030,7 @@ class HttpTransport:
         headers: dict[str, str] | None = None,
         timeout: float | httpx.Timeout | None = None,
         expected_kind: ExpectedKind | None = None,
+        redirect_validator: RedirectValidatorFn | None = None,
     ) -> str:
         return self.get(
             url,
@@ -828,6 +1038,7 @@ class HttpTransport:
             timeout=timeout,
             expected_kind=expected_kind,
             raise_for_status=True,
+            redirect_validator=redirect_validator,
         ).text
 
     def get_json(
@@ -836,6 +1047,7 @@ class HttpTransport:
         *,
         headers: dict[str, str] | None = None,
         timeout: float | httpx.Timeout | None = None,
+        redirect_validator: RedirectValidatorFn | None = None,
     ) -> Any:
         req_headers = {"Accept": "application/json"}
         if headers:
@@ -846,6 +1058,7 @@ class HttpTransport:
             timeout=timeout,
             expected_kind="json",
             raise_for_status=True,
+            redirect_validator=redirect_validator,
         ).json()
 
     def post_json(
@@ -855,6 +1068,7 @@ class HttpTransport:
         *,
         headers: dict[str, str] | None = None,
         timeout: float | httpx.Timeout | None = None,
+        redirect_validator: RedirectValidatorFn | None = None,
     ) -> Any:
         req_headers = {"Accept": "application/json", "Content-Type": "application/json"}
         if headers:
@@ -866,4 +1080,5 @@ class HttpTransport:
             timeout=timeout,
             expected_kind="json",
             raise_for_status=True,
+            redirect_validator=redirect_validator,
         ).json()

@@ -50,36 +50,45 @@ class GmailClient:
         if self._service is not None:
             return self._service
         try:
+            from google.auth.exceptions import GoogleAuthError
             from google.auth.transport.requests import Request
             from google.oauth2.credentials import Credentials
             from google_auth_oauthlib.flow import InstalledAppFlow
             from googleapiclient.discovery import build
+            from googleapiclient.errors import HttpError
         except ImportError as exc:
             raise GmailClientError(
                 "Gmail API libraries are not installed. Run: pip install -e '.[gmail]'"
             ) from exc
 
-        creds = None
-        if env_token := os.getenv("GMAIL_TOKEN_JSON"):
-            creds = Credentials.from_authorized_user_info(json.loads(env_token), GMAIL_SCOPES)
-        elif self.token_path.exists():
-            creds = Credentials.from_authorized_user_file(str(self.token_path), GMAIL_SCOPES)
-        if not creds or not creds.valid:
-            if creds and creds.expired and creds.refresh_token:
-                creds.refresh(Request())
-            else:
-                if not self.credentials_path.exists():
-                    raise GmailClientError(
-                        f"Missing OAuth client secrets at {self.credentials_path} (and GMAIL_TOKEN_JSON not set). "
-                        "Place your Google Cloud Desktop OAuth JSON there or mount GMAIL_TOKEN_JSON in Secret Manager."
-                    )
-                flow = InstalledAppFlow.from_client_secrets_file(str(self.credentials_path), GMAIL_SCOPES)
-                creds = flow.run_local_server(port=0)
-            if not os.getenv("GMAIL_TOKEN_JSON"):
-                self.token_path.parent.mkdir(parents=True, exist_ok=True)
-                self.token_path.write_text(creds.to_json(), encoding="utf-8")
+        try:
+            creds = None
+            if env_token := os.getenv("GMAIL_TOKEN_JSON"):
+                creds = Credentials.from_authorized_user_info(json.loads(env_token), GMAIL_SCOPES)
+            elif self.token_path.exists():
+                creds = Credentials.from_authorized_user_file(str(self.token_path), GMAIL_SCOPES)
+            if not creds or not creds.valid:
+                if creds and creds.expired and creds.refresh_token:
+                    creds.refresh(Request())
+                else:
+                    if not self.credentials_path.exists():
+                        raise GmailClientError(
+                            f"Missing OAuth client secrets at {self.credentials_path} (and GMAIL_TOKEN_JSON not set). "
+                            "Place your Google Cloud Desktop OAuth JSON there or mount GMAIL_TOKEN_JSON in Secret Manager."
+                        )
+                    flow = InstalledAppFlow.from_client_secrets_file(str(self.credentials_path), GMAIL_SCOPES)
+                    creds = flow.run_local_server(port=0)
+                if not os.getenv("GMAIL_TOKEN_JSON"):
+                    self.token_path.parent.mkdir(parents=True, exist_ok=True)
+                    self.token_path.write_text(creds.to_json(), encoding="utf-8")
 
-        self._service = build("gmail", "v1", credentials=creds, cache_discovery=False)
+            self._service = build("gmail", "v1", credentials=creds, cache_discovery=False)
+        except GmailClientError:
+            raise
+        except (json.JSONDecodeError, ValueError, GoogleAuthError, HttpError) as exc:
+            raise GmailClientError(
+                f"Gmail authentication or client initialization failed ({type(exc).__name__}): {exc}"
+            ) from exc
         return self._service
 
     def send_digest(self, sender: str, recipient: str, digest: RenderedDigest) -> str:
@@ -87,7 +96,25 @@ class GmailClient:
         service = self._get_service()
         mime_msg = build_mime_message(sender=sender, recipient=recipient, digest=digest)
         raw = base64.urlsafe_b64encode(mime_msg.as_bytes()).decode("ascii")
-        resp = service.users().messages().send(userId="me", body={"raw": raw}).execute()
+        try:
+            from googleapiclient.errors import HttpError
+        except ImportError:
+            HttpError = None  # type: ignore[assignment,misc]
+
+        try:
+            resp = service.users().messages().send(userId="me", body={"raw": raw}).execute()
+        except Exception as exc:  # noqa: BLE001
+            if HttpError is not None and isinstance(exc, HttpError):
+                raw_status = getattr(getattr(exc, "resp", None), "status", None)
+                try:
+                    status_code = int(raw_status) if raw_status is not None else None
+                except (TypeError, ValueError):
+                    status_code = None
+                if status_code in (400, 401, 403):
+                    raise GmailClientError(
+                        f"Gmail API rejected send pre-delivery (HTTP {status_code}): {exc}"
+                    ) from exc
+            raise
         return str(resp.get("id", ""))
 
     def search_messages(self, query: str, max_results: int = 30) -> list[GmailMessageSummary]:

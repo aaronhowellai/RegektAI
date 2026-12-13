@@ -18,7 +18,13 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 
 from regektai.form_extractor import DEFAULT_USER_AGENT, WAF_OR_CLOSED_MARKERS
-from regektai.http_transport import ExpectedKind, HttpTransport, HttpTransportError, redact_url_secrets
+from regektai.http_transport import (
+    ExpectedKind,
+    HttpTransport,
+    HttpTransportError,
+    RedirectValidatorFn,
+    redact_url_secrets,
+)
 from regektai.models import RawATSJob, is_valid_https_url, parse_utc_datetime
 
 # Matches specific role pages under /careers/<slug>, /jobs/<slug>, /open-roles/<slug>, etc.
@@ -108,15 +114,28 @@ def _http_get_text(
     timeout: float = 10.0,
     transport: HttpTransport | None = None,
     expected_kind: ExpectedKind | None = None,
+    redirect_validator: RedirectValidatorFn | None = None,
 ) -> str:
     headers = {
         "User-Agent": DEFAULT_USER_AGENT,
         "Accept": "application/xml, text/xml, text/html;q=0.9, */*;q=0.8",
     }
     if transport is not None:
-        return transport.get_text(url, headers=headers, timeout=timeout, expected_kind=expected_kind)
+        return transport.get_text(
+            url,
+            headers=headers,
+            timeout=timeout,
+            expected_kind=expected_kind,
+            redirect_validator=redirect_validator,
+        )
     with HttpTransport() as client:
-        return client.get_text(url, headers=headers, timeout=timeout, expected_kind=expected_kind)
+        return client.get_text(
+            url,
+            headers=headers,
+            timeout=timeout,
+            expected_kind=expected_kind,
+            redirect_validator=redirect_validator,
+        )
 
 
 def is_career_role_url(url: str) -> bool:
@@ -394,10 +413,24 @@ def fetch_sitemap_careers_jobs(
     if not is_valid_https_url(sitemap_url):
         return [], f"{company} (sitemap_careers:{host}): invalid sitemap URL"
 
+    def _same_host_redirect(target_url: str) -> bool:
+        return is_same_or_subdomain_url(target_url, host)
+
     def _get(url: str, *, expected_kind: ExpectedKind | None = None) -> str:
         if transport is not None:
-            return _http_get_text(url, timeout=timeout, transport=transport, expected_kind=expected_kind)
-        return _http_get_text(url, timeout=timeout)
+            return _http_get_text(
+                url,
+                timeout=timeout,
+                transport=transport,
+                expected_kind=expected_kind,
+                redirect_validator=_same_host_redirect,
+            )
+        return _http_get_text(
+            url,
+            timeout=timeout,
+            expected_kind=expected_kind,
+            redirect_validator=_same_host_redirect,
+        )
 
     try:
         root_xml = _get(sitemap_url, expected_kind="xml")

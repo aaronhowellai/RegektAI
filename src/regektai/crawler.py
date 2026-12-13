@@ -7,7 +7,7 @@ import json
 import re
 import threading
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_futures
 from pathlib import Path
 from typing import Any, Literal, Protocol
 from urllib.error import HTTPError, URLError
@@ -145,16 +145,23 @@ def _fetch_json(
 
 def parse_ashby_payload(board: BoardTarget, payload: dict[str, Any]) -> list[RawATSJob]:
     jobs: list[RawATSJob] = []
-    for item in payload.get("jobs", []):
-        title = str(item.get("title", "")).strip()
-        loc = str(item.get("location", "") or item.get("locationName", "")).strip()
+    if not isinstance(payload, dict):
+        return jobs
+    raw_jobs = payload.get("jobs")
+    if not isinstance(raw_jobs, list):
+        return jobs
+    for item in raw_jobs:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        loc = str(item.get("location") or item.get("locationName") or "").strip()
         secondary = item.get("secondaryLocations") or []
         if secondary and isinstance(secondary, list):
-            extra_locs = [str(s.get("location", "")) for s in secondary if isinstance(s, dict) and s.get("location")]
+            extra_locs = [str(s.get("location") or "") for s in secondary if isinstance(s, dict) and s.get("location")]
             if extra_locs:
                 loc = ", ".join([loc, *extra_locs]) if loc else ", ".join(extra_locs)
-        url = str(item.get("jobUrl", "") or item.get("applyUrl", "")).strip()
-        jd = strip_html(str(item.get("descriptionHtml", "") or item.get("descriptionPlain", "")))
+        url = str(item.get("jobUrl") or item.get("applyUrl") or "").strip()
+        jd = strip_html(str(item.get("descriptionHtml") or item.get("descriptionPlain") or ""))
         posted_at = parse_utc_datetime(item.get("publishedAt"))
         if title and is_valid_https_url(url):
             jobs.append(
@@ -174,12 +181,19 @@ def parse_ashby_payload(board: BoardTarget, payload: dict[str, Any]) -> list[Raw
 
 def parse_greenhouse_payload(board: BoardTarget, payload: dict[str, Any]) -> list[RawATSJob]:
     jobs: list[RawATSJob] = []
-    for item in payload.get("jobs", []):
-        title = str(item.get("title", "")).strip()
-        loc_obj = item.get("location") or {}
-        loc = str(loc_obj.get("name", "") if isinstance(loc_obj, dict) else loc_obj).strip()
-        url = str(item.get("absolute_url", "")).strip()
-        jd = strip_html(str(item.get("content", "")))
+    if not isinstance(payload, dict):
+        return jobs
+    raw_jobs = payload.get("jobs")
+    if not isinstance(raw_jobs, list):
+        return jobs
+    for item in raw_jobs:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        loc_obj = item.get("location")
+        loc = str((loc_obj.get("name") or "") if isinstance(loc_obj, dict) else (loc_obj or "")).strip()
+        url = str(item.get("absolute_url") or "").strip()
+        jd = strip_html(str(item.get("content") or ""))
         posted_at = parse_utc_datetime(item.get("first_published")) or parse_utc_datetime(item.get("updated_at"))
         if title and is_valid_https_url(url):
             jobs.append(
@@ -199,21 +213,28 @@ def parse_greenhouse_payload(board: BoardTarget, payload: dict[str, Any]) -> lis
 
 def parse_lever_payload(board: BoardTarget, payload: list[dict[str, Any]]) -> list[RawATSJob]:
     jobs: list[RawATSJob] = []
+    if not isinstance(payload, list):
+        return jobs
     for item in payload:
-        title = str(item.get("text", "")).strip()
-        cats = item.get("categories") or {}
-        loc = str(cats.get("location", "")).strip()
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("text") or "").strip()
+        raw_cats = item.get("categories")
+        cats = raw_cats if isinstance(raw_cats, dict) else {}
+        loc = str(cats.get("location") or "").strip()
         if item.get("workplaceType") == "remote" and "remote" not in loc.lower():
             loc = f"{loc} (Remote)" if loc else "Remote"
-        url = str(item.get("hostedUrl", "") or item.get("applyUrl", "")).strip()
+        url = str(item.get("hostedUrl") or item.get("applyUrl") or "").strip()
         jd_parts = [
-            strip_html(str(item.get("description", ""))),
-            strip_html(str(item.get("additional", ""))),
+            strip_html(str(item.get("description") or "")),
+            strip_html(str(item.get("additional") or "")),
         ]
-        for lst in item.get("lists", []) or []:
-            if isinstance(lst, dict):
-                jd_parts.append(str(lst.get("text", "")))
-                jd_parts.append(strip_html(str(lst.get("content", ""))))
+        raw_lists = item.get("lists")
+        if isinstance(raw_lists, list):
+            for lst in raw_lists:
+                if isinstance(lst, dict):
+                    jd_parts.append(str(lst.get("text") or ""))
+                    jd_parts.append(strip_html(str(lst.get("content") or "")))
         jd = "\n\n".join(p for p in jd_parts if p)
         posted_at = parse_utc_datetime(item.get("createdAt"))
         if title and is_valid_https_url(url):
@@ -263,16 +284,21 @@ def parse_workable_payload(
 ) -> list[RawATSJob]:
     details = details_by_shortcode or {}
     jobs: list[RawATSJob] = []
+    if not isinstance(items, list):
+        return jobs
     for item in items:
-        title = str(item.get("title", "")).strip()
-        shortcode = str(item.get("shortcode", "")).strip()
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        shortcode = str(item.get("shortcode") or "").strip()
         if not title or not shortcode:
             continue
         url = str(item.get("url") or f"https://apply.workable.com/{board.slug}/j/{shortcode}/").strip()
         if not is_valid_https_url(url):
             continue
         loc = _format_workable_location(item)
-        det = details.get(shortcode) or item
+        raw_det = details.get(shortcode)
+        det = raw_det if isinstance(raw_det, dict) else item
         jd_parts = [
             strip_html(str(det.get("description") or "")),
             strip_html(str(det.get("requirements") or "")),
@@ -302,11 +328,16 @@ def parse_workable_payload(
 
 def parse_pinpoint_payload(board: BoardTarget, payload: dict[str, Any]) -> list[RawATSJob]:
     jobs: list[RawATSJob] = []
-    for item in payload.get("data", []) or []:
+    if not isinstance(payload, dict):
+        return jobs
+    raw_data = payload.get("data")
+    if not isinstance(raw_data, list):
+        return jobs
+    for item in raw_data:
         if not isinstance(item, dict):
             continue
-        title = str(item.get("title", "")).strip()
-        url = str(item.get("url", "")).strip()
+        title = str(item.get("title") or "").strip()
+        url = str(item.get("url") or "").strip()
         if not title or not is_valid_https_url(url):
             continue
         loc_obj = item.get("location") or {}
@@ -367,12 +398,17 @@ def parse_smartrecruiters_payload(
 ) -> list[RawATSJob]:
     details = details_by_id or {}
     jobs: list[RawATSJob] = []
+    if not isinstance(items, list):
+        return jobs
     for item in items:
-        title = str(item.get("name", "")).strip()
-        job_id = str(item.get("id", "")).strip()
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("name") or "").strip()
+        job_id = str(item.get("id") or "").strip()
         if not title or not job_id:
             continue
-        det = details.get(job_id) or {}
+        raw_det = details.get(job_id)
+        det = raw_det if isinstance(raw_det, dict) else {}
         url = str(
             det.get("postingUrl")
             or det.get("applyUrl")
@@ -381,7 +417,9 @@ def parse_smartrecruiters_payload(
         if not is_valid_https_url(url):
             continue
         loc = _format_smartrecruiters_location(item)
-        sections = (det.get("jobAd") or {}).get("sections") or {}
+        job_ad = det.get("jobAd")
+        raw_sections = job_ad.get("sections") if isinstance(job_ad, dict) else {}
+        sections = raw_sections if isinstance(raw_sections, dict) else {}
         jd_parts = []
         for sec_key in ("companyDescription", "jobDescription", "qualifications", "additionalInformation"):
             sec = sections.get(sec_key)
@@ -473,15 +511,20 @@ def _fetch_workable_jobs(
         if transport is not None:
             fetch_kwargs["transport"] = transport
         res = _fetch_json(base_url, **fetch_kwargs)
-        results = res.get("results") or []
-        all_items.extend(results)
-        token = res.get("nextPage")
+        if not isinstance(res, dict):
+            break
+        results = res.get("results")
+        if not isinstance(results, list):
+            break
+        all_items.extend(r for r in results if isinstance(r, dict))
+        raw_token = res.get("nextPage")
+        token = str(raw_token) if raw_token else None
         if not token or not results:
             break
 
     candidate_items: list[dict[str, Any]] = []
     for item in all_items:
-        title = str(item.get("title", "")).strip()
+        title = str(item.get("title") or "").strip()
         if not title:
             continue
         loc = _format_workable_location(item)
@@ -494,15 +537,18 @@ def _fetch_workable_jobs(
     details: dict[str, dict[str, Any]] = {}
     detail_errors = 0
     for item in candidate_items[:40]:
-        sc = str(item.get("shortcode", "")).strip()
+        sc = str(item.get("shortcode") or "").strip()
         if not sc:
             continue
         try:
             detail_url = f"https://apply.workable.com/api/v2/accounts/{board.slug}/jobs/{quote(sc, safe='')}"
-            if transport is not None:
-                details[sc] = _fetch_json(detail_url, timeout=timeout, transport=transport)
-            else:
-                details[sc] = _fetch_json(detail_url, timeout=timeout)
+            det_res = (
+                _fetch_json(detail_url, timeout=timeout, transport=transport)
+                if transport is not None
+                else _fetch_json(detail_url, timeout=timeout)
+            )
+            if isinstance(det_res, dict):
+                details[sc] = det_res
         except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
             detail_errors += 1
             if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
@@ -526,16 +572,23 @@ def _fetch_smartrecruiters_jobs(
     for _ in range(5):
         url = f"https://api.smartrecruiters.com/v1/companies/{encoded_slug}/postings?limit={limit}&offset={offset}"
         res = _fetch_json(url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(url, timeout=timeout)
-        batch = res.get("content") or []
-        all_items.extend(batch)
-        total = int(res.get("totalFound") or 0)
+        if not isinstance(res, dict):
+            break
+        batch = res.get("content")
+        if not isinstance(batch, list):
+            break
+        all_items.extend(b for b in batch if isinstance(b, dict))
+        try:
+            total = int(res.get("totalFound") or 0)
+        except (TypeError, ValueError):
+            total = 0
         offset += len(batch)
         if not batch or offset >= total:
             break
 
     candidate_items: list[dict[str, Any]] = []
     for item in all_items:
-        title = str(item.get("name", "")).strip()
+        title = str(item.get("name") or "").strip()
         if not title:
             continue
         loc = _format_smartrecruiters_location(item)
@@ -548,7 +601,7 @@ def _fetch_smartrecruiters_jobs(
     details: dict[str, dict[str, Any]] = {}
     detail_errors = 0
     for item in candidate_items[:40]:
-        job_id = str(item.get("id", "")).strip()
+        job_id = str(item.get("id") or "").strip()
         if not job_id:
             continue
         # Always build canonical SmartRecruiters API URL instead of fetching untrusted item.get("ref")
@@ -556,10 +609,13 @@ def _fetch_smartrecruiters_jobs(
             f"https://api.smartrecruiters.com/v1/companies/{encoded_slug}/postings/{quote(job_id, safe='')}"
         )
         try:
-            if transport is not None:
-                details[job_id] = _fetch_json(canonical_detail_url, timeout=timeout, transport=transport)
-            else:
-                details[job_id] = _fetch_json(canonical_detail_url, timeout=timeout)
+            det_res = (
+                _fetch_json(canonical_detail_url, timeout=timeout, transport=transport)
+                if transport is not None
+                else _fetch_json(canonical_detail_url, timeout=timeout)
+            )
+            if isinstance(det_res, dict):
+                details[job_id] = det_res
         except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
             detail_errors += 1
             if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
@@ -570,10 +626,15 @@ def _fetch_smartrecruiters_jobs(
 
 def parse_recruitee_payload(board: BoardTarget, payload: dict[str, Any]) -> list[RawATSJob]:
     jobs: list[RawATSJob] = []
-    for item in payload.get("offers", []) or []:
+    if not isinstance(payload, dict):
+        return jobs
+    raw_offers = payload.get("offers")
+    if not isinstance(raw_offers, list):
+        return jobs
+    for item in raw_offers:
         if not isinstance(item, dict):
             continue
-        title = str(item.get("title", "")).strip()
+        title = str(item.get("title") or "").strip()
         url = str(item.get("careers_url") or item.get("url") or "").strip()
         if not title or not is_valid_https_url(url):
             continue
@@ -654,8 +715,12 @@ def parse_hn_hiring_comments(
     story_id: str | int | None = None,
 ) -> list[RawATSJob]:
     jobs: list[RawATSJob] = []
+    if not isinstance(hits, list):
+        return jobs
     sid_str = str(story_id) if story_id is not None else None
     for hit in hits:
+        if not isinstance(hit, dict):
+            continue
         if sid_str is not None and str(hit.get("parent_id", "")) != sid_str:
             continue
         raw_html = str(hit.get("comment_text") or "")
@@ -703,12 +768,17 @@ def parse_hn_hiring_comments(
 
 def parse_remotive_payload(board: BoardTarget, payload: dict[str, Any]) -> list[RawATSJob]:
     jobs: list[RawATSJob] = []
-    for item in payload.get("jobs", []) or []:
+    if not isinstance(payload, dict):
+        return jobs
+    raw_jobs = payload.get("jobs")
+    if not isinstance(raw_jobs, list):
+        return jobs
+    for item in raw_jobs:
         if not isinstance(item, dict):
             continue
-        title = str(item.get("title", "")).strip()
+        title = str(item.get("title") or "").strip()
         company = str(item.get("company_name") or board.company).strip()
-        url = str(item.get("url", "")).strip()
+        url = str(item.get("url") or "").strip()
         if not title or not is_valid_https_url(url):
             continue
         loc = str(item.get("candidate_required_location") or "").strip()
@@ -744,8 +814,10 @@ def _fetch_hn_hiring_jobs(
         "?query=%22Ask+HN:+Who+is+hiring?%22&tags=story,author_whoishiring&hitsPerPage=1"
     )
     story_res = _fetch_json(story_url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(story_url, timeout=timeout)
-    story_hits = story_res.get("hits") or []
-    if not story_hits:
+    if not isinstance(story_res, dict):
+        return []
+    story_hits = story_res.get("hits")
+    if not isinstance(story_hits, list) or not story_hits or not isinstance(story_hits[0], dict):
         return []
     story_id = story_hits[0].get("objectID")
     if not story_id:
@@ -754,7 +826,14 @@ def _fetch_hn_hiring_jobs(
         f"https://hn.algolia.com/api/v1/search_by_date?tags=comment,story_{story_id}&hitsPerPage=300"
     )
     comments_res = _fetch_json(comments_url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(comments_url, timeout=timeout)
-    return parse_hn_hiring_comments(board, comments_res.get("hits") or [], story_id=story_id)
+    if not isinstance(comments_res, dict):
+        return []
+    comments_hits = comments_res.get("hits")
+    return parse_hn_hiring_comments(
+        board,
+        comments_hits if isinstance(comments_hits, list) else [],
+        story_id=story_id,
+    )
 
 
 def parse_rippling_payload(
@@ -765,6 +844,8 @@ def parse_rippling_payload(
     """Parse Rippling ATS public JSON job list + optional per-job detail payloads."""
     details = details or {}
     jobs: list[RawATSJob] = []
+    if not isinstance(items, list):
+        return jobs
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -775,7 +856,8 @@ def parse_rippling_payload(
             continue
         wl = item.get("workLocation") or {}
         loc = str(wl.get("label") or "").strip() if isinstance(wl, dict) else str(wl or "").strip()
-        det = details.get(uid) or {}
+        raw_det = details.get(uid)
+        det = raw_det if isinstance(raw_det, dict) else {}
         raw_desc = det.get("description") or item.get("description") or ""
         if isinstance(raw_desc, dict):
             jd_parts = [strip_html(str(v)) for v in raw_desc.values() if v]
@@ -838,10 +920,13 @@ def _fetch_rippling_jobs(
             continue
         try:
             detail_url = f"https://api.rippling.com/platform/api/ats/v1/board/{board.slug}/jobs/{quote(uid, safe='')}"
-            if transport is not None:
-                details[uid] = _fetch_json(detail_url, timeout=timeout, transport=transport)
-            else:
-                details[uid] = _fetch_json(detail_url, timeout=timeout)
+            det_res = (
+                _fetch_json(detail_url, timeout=timeout, transport=transport)
+                if transport is not None
+                else _fetch_json(detail_url, timeout=timeout)
+            )
+            if isinstance(det_res, dict):
+                details[uid] = det_res
         except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
             detail_errors += 1
             if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
@@ -874,6 +959,8 @@ def parse_bamboohr_payload(
     """Parse BambooHR public /careers/list + optional /careers/{id}/detail payloads."""
     details = details or {}
     jobs: list[RawATSJob] = []
+    if not isinstance(items, list):
+        return jobs
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -881,8 +968,10 @@ def parse_bamboohr_payload(
         jid = str(item.get("id") or "").strip()
         if not title or not jid:
             continue
-        det = details.get(jid) or {}
-        opening = (det.get("result") or {}).get("jobOpening") if isinstance(det.get("result"), dict) else det
+        raw_det = details.get(jid)
+        det = raw_det if isinstance(raw_det, dict) else {}
+        res_obj = det.get("result")
+        opening = res_obj.get("jobOpening") if isinstance(res_obj, dict) else det
         if not isinstance(opening, dict):
             opening = {}
         url = str(opening.get("jobOpeningShareUrl") or f"https://{board.slug}.bamboohr.com/careers/{jid}").strip()
@@ -916,7 +1005,8 @@ def _fetch_bamboohr_jobs(
 ) -> list[RawATSJob]:
     list_url = f"https://{board.slug}.bamboohr.com/careers/list"
     payload = _fetch_json(list_url, timeout=timeout, transport=transport) if transport is not None else _fetch_json(list_url, timeout=timeout)
-    items = (payload.get("result") if isinstance(payload, dict) else []) or []
+    raw_items = payload.get("result") if isinstance(payload, dict) else []
+    items = raw_items if isinstance(raw_items, list) else []
     candidate_items: list[dict[str, Any]] = []
     for item in items:
         if not isinstance(item, dict):
@@ -939,10 +1029,13 @@ def _fetch_bamboohr_jobs(
             continue
         try:
             detail_url = f"https://{board.slug}.bamboohr.com/careers/{quote(jid, safe='')}/detail"
-            if transport is not None:
-                details[jid] = _fetch_json(detail_url, timeout=timeout, transport=transport)
-            else:
-                details[jid] = _fetch_json(detail_url, timeout=timeout)
+            det_res = (
+                _fetch_json(detail_url, timeout=timeout, transport=transport)
+                if transport is not None
+                else _fetch_json(detail_url, timeout=timeout)
+            )
+            if isinstance(det_res, dict):
+                details[jid] = det_res
         except (HttpTransportError, HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
             detail_errors += 1
             if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
@@ -1391,6 +1484,11 @@ def fetch_board_jobs(
         ET.ParseError,
         OSError,
         ValidationError,
+        AttributeError,
+        TypeError,
+        KeyError,
+        ValueError,
+        OverflowError,
     ) as exc:
         return [], f"{board.company} ({board.ats}:{board.slug}): {redact_url_secrets(str(exc))}"
 
@@ -1444,31 +1542,54 @@ def crawl_boards(
         )
 
     interrupted = False
+    had_unexpected_error = False
     pool = ThreadPoolExecutor(max_workers=max_workers)
     try:
         futs = {pool.submit(_run_one, b): b for b in active_boards}
-        for fut in as_completed(futs):
+        pending = set(futs.keys())
+        while pending:
             if shutdown_event is not None and shutdown_event.is_set():
                 interrupted = True
                 break
-            board = futs[fut]
-            board_key = f"{board.ats}:{board.slug}"
-            jobs, err = fut.result()
-            if err:
-                errors.append(err)
-                if board_outcomes is not None:
-                    board_outcomes[board_key] = classify_board_error(err)
+            done, pending = wait_futures(pending, timeout=0.25, return_when=FIRST_COMPLETED)
+            if not done:
                 continue
-            if board_outcomes is not None:
-                board_outcomes[board_key] = "ok"
-            for job in jobs:
-                if is_excluded_title(job.title, profile):
+            for fut in done:
+                if shutdown_event is not None and shutdown_event.is_set():
+                    interrupted = True
+                    break
+                board = futs[fut]
+                board_key = f"{board.ats}:{board.slug}"
+                try:
+                    jobs, err = fut.result()
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(
+                        f"{board.company} ({board.ats}:{board.slug}): {type(exc).__name__}: {redact_url_secrets(str(exc))}"
+                    )
+                    if board_outcomes is not None:
+                        board_outcomes[board_key] = "transient_failure"
                     continue
-                if not is_uk_or_target_location(job.location, allowed_locations):
+                if err:
+                    errors.append(err)
+                    if board_outcomes is not None:
+                        board_outcomes[board_key] = classify_board_error(err)
                     continue
-                matched_jobs.append(job)
+                if board_outcomes is not None:
+                    board_outcomes[board_key] = "ok"
+                for job in jobs:
+                    if is_excluded_title(job.title, profile):
+                        continue
+                    if not is_uk_or_target_location(job.location, allowed_locations):
+                        continue
+                    matched_jobs.append(job)
+            if interrupted:
+                break
+    except BaseException:
+        had_unexpected_error = True
+        raise
     finally:
-        pool.shutdown(wait=not interrupted, cancel_futures=interrupted)
+        abort_pool = interrupted or had_unexpected_error
+        pool.shutdown(wait=not abort_pool, cancel_futures=abort_pool)
         if owns_transport:
             active_transport.close()
 

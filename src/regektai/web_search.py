@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from regektai.form_extractor import DEFAULT_USER_AGENT, WAF_OR_CLOSED_MARKERS, strip_html
 from regektai.http_transport import HttpTransport, HttpTransportError, redact_url_secrets
-from regektai.models import RawATSJob, is_valid_https_url
+from regektai.models import RawATSJob, is_valid_https_url, parse_utc_datetime
 
 # Concise inline -site: exclusions appended to search queries so aggregators don't crowd out direct company pages
 # (Brave Web Search limit: 600 chars / 75 words per query)
@@ -162,12 +162,23 @@ class SearchHit(BaseModel):
     provider: str = ""
 
 
+def _normalize_url_host(url: str) -> str:
+    """Extract and normalize the hostname of a URL using urlparse().hostname."""
+    try:
+        host = (urlparse(url).hostname or "").strip().lower().rstrip(".")
+    except ValueError:
+        return ""
+    return host.removeprefix("www.")
+
+
 def is_direct_company_url(url: str) -> bool:
     """Return True only if the URL looks like a specific direct company career/job page (not a job board)."""
     if not is_valid_https_url(url):
         return False
     parsed = urlparse(url)
-    host = parsed.netloc.lower().lstrip("www.")
+    host = _normalize_url_host(url)
+    if not host:
+        return False
     if any(host == b or host.endswith(f".{b}") or (b.endswith(".") and b in host) for b in BLOCKED_DOMAINS):
         return False
     path = parsed.path or ""
@@ -216,7 +227,9 @@ def _query_brave(
     else:
         with HttpTransport() as client:
             data = client.get_json(url, headers=headers, timeout=timeout)
-    results = ((data.get("web") or {}).get("results")) or []
+    web_obj = data.get("web") if isinstance(data, dict) else {}
+    raw_results = web_obj.get("results") if isinstance(web_obj, dict) else []
+    results = raw_results if isinstance(raw_results, list) else []
     return [
         SearchHit(
             title=str(r.get("title") or "").strip(),
@@ -225,7 +238,7 @@ def _query_brave(
             provider="brave",
         )
         for r in results
-        if r.get("url")
+        if isinstance(r, dict) and r.get("url")
     ]
 
 
@@ -249,7 +262,8 @@ def _query_serper(
     else:
         with HttpTransport() as client:
             data = client.post_json("https://google.serper.dev/search", payload, headers=headers, timeout=timeout)
-    results = data.get("organic") or []
+    raw_results = data.get("organic") if isinstance(data, dict) else []
+    results = raw_results if isinstance(raw_results, list) else []
     return [
         SearchHit(
             title=str(r.get("title") or "").strip(),
@@ -258,7 +272,7 @@ def _query_serper(
             provider="serper",
         )
         for r in results
-        if r.get("link")
+        if isinstance(r, dict) and r.get("link")
     ]
 
 
@@ -299,8 +313,8 @@ def _is_fresh_date(date_str: str | None, max_age_days: int = 62) -> bool:
 
 
 def _infer_company_from_host(url: str) -> str:
-    host = urlparse(url).netloc.lower().lstrip("www.")
-    base = host.split(".")[0]
+    host = _normalize_url_host(url)
+    base = host.split(".")[0] if host else ""
     return base.replace("-", " ").title()
 
 
@@ -371,6 +385,7 @@ def verify_and_parse_company_job(
         jd_text = strip_html(str(jp.get("description") or ""))
         if len(jd_text) < 120:
             jd_text = strip_html(body)[:6000]
+        posted_at = parse_utc_datetime(jp.get("datePosted"))
         return RawATSJob(
             company=company,
             title=title,
@@ -379,6 +394,7 @@ def verify_and_parse_company_job(
             vertical=vertical,
             jd_text=jd_text[:8000],
             ats_source="web_search_direct",
+            posted_at=posted_at,
         )
 
     # Path B: Plain SSR HTML verification (must have apply mechanism + real JD signals)

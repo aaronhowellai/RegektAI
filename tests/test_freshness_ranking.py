@@ -525,6 +525,23 @@ def test_all_connectors_extract_immutable_posted_at(monkeypatch) -> None:
     assert compute_surface_score(82.0, gc_jobs[0].posted_at, fixed_now) == 82.0
     assert compute_surface_score(82.0, nf_jobs[0].posted_at, fixed_now) == 82.0
 
+    # 16. Web Search Direct (Path A JSON-LD datePosted)
+    from regektai.web_search import SearchHit, verify_and_parse_company_job
+
+    ws_today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    ws_html = f"""<html><head><script type="application/ld+json">
+    {{"@type": "JobPosting", "title": "AI Engineer", "datePosted": "{ws_today}T08:15:00Z",
+      "hiringOrganization": {{"name": "DirectCo"}},
+      "jobLocation": {{"address": {{"addressLocality": "London", "addressCountry": "UK"}}}},
+      "description": "<p>Build Python, FastAPI, TypeScript, React, and LLM workflows in London. Apply now for this role.</p>"}}
+    </script></head><body><form><input name="email"/></form></body></html>"""
+    ws_hit = SearchHit(title="AI Engineer", url="https://directco.co.uk/careers/ai-engineer")
+    with patch("regektai.web_search._fetch_html", return_value=(200, ws_html)):
+        ws_job = verify_and_parse_company_job(ws_hit, vertical="ai_startup")
+    assert ws_job is not None
+    assert ws_job.ats_source == "web_search_direct"
+    assert ws_job.posted_at == parse_utc_datetime(f"{ws_today}T08:15:00Z")
+
 
 def test_sitemap_sorts_by_lastmod_desc_and_eng_slug_before_15_page_slice(monkeypatch) -> None:
     """Verify candidate URLs are sorted by <lastmod> DESC (with eng-slug tie-break) BEFORE slicing MAX_ROLE_PAGES_PER_DOMAIN=15."""
@@ -575,7 +592,7 @@ def test_sitemap_sorts_by_lastmod_desc_and_eng_slug_before_15_page_slice(monkeyp
     # Verify fetch_sitemap_careers_jobs only fetches the top 15 sorted URLs (not the first 15 XML lines)
     fetched_urls: list[str] = []
 
-    def _fake_get(url: str, timeout: float = 10.0) -> str:
+    def _fake_get(url: str, timeout: float = 10.0, **_kw) -> str:
         if url.endswith("/sitemap.xml"):
             return sitemap_xml
         fetched_urls.append(url)
@@ -624,7 +641,7 @@ def test_sitemap_sorts_by_lastmod_desc_and_eng_slug_before_15_page_slice(monkeyp
     )
     child_fetched: list[str] = []
 
-    def _fake_child_get(url: str, timeout: float = 10.0) -> str:
+    def _fake_child_get(url: str, timeout: float = 10.0, **_kw) -> str:
         if url.endswith("/sitemap.xml"):
             return child_index_xml
         if url.endswith("/sitemap-careers-1.xml"):
