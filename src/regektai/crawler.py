@@ -61,6 +61,7 @@ class BoardTarget(BaseModel):
     ]
     slug: str
     vertical: Literal["previous_job_parity", "junior_ai", "ai_startup"]
+    gateway: bool = False
 
 
 def strip_html(raw: str) -> str:
@@ -1494,14 +1495,14 @@ def fetch_board_jobs(
 
     if err:
         return [], redact_url_secrets(err)
-    return (
-        _normalize_fetched_jobs(
-            jobs,
-            profile=profile,
-            allowed_locations=allowed_locations,
-        ),
-        None,
+    normalized = _normalize_fetched_jobs(
+        jobs,
+        profile=profile,
+        allowed_locations=allowed_locations,
     )
+    if board.gateway:
+        normalized = [j.model_copy(update={"gateway": True}) for j in normalized]
+    return normalized, None
 
 
 def load_board_registry(path: str | Path = "config/boards.yaml") -> list[BoardTarget]:

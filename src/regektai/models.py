@@ -215,16 +215,21 @@ def parse_utc_datetime(raw: Any, *, now_utc: datetime | None = None) -> datetime
     return _parse_relative_utc_datetime(text, now_utc=now_utc)
 
 
+GATEWAY_SURFACE_BONUS: float = 4.0
+
+
 def compute_surface_score(
     adjusted_score: float,
     posted_at: datetime | None,
     now_utc: datetime,
+    *,
+    gateway: bool = False,
 ) -> float:
-    """Rank eligible matches using adjusted_score plus an exponential freshness bonus (+0.0 to +6.0, 3-day half-life).
+    """Rank eligible matches using adjusted_score plus freshness (+0..+6, 3d half-life) and optional gateway boost (+4.0).
 
     Missing timestamps receive +0.0 and future clock skew is clamped to age_days=0.0.
     """
-    base = float(adjusted_score)
+    base = float(adjusted_score) + (GATEWAY_SURFACE_BONUS if gateway else 0.0)
     if posted_at is None:
         return base
     posted_utc = parse_utc_datetime(posted_at)
@@ -267,6 +272,7 @@ class RawATSJob(BaseModel):
     ats_source: str
     jd_text: str
     posted_at: datetime | None = None
+    gateway: bool = False
 
     @field_validator("url")
     @classmethod
@@ -295,6 +301,7 @@ class JobCandidate(BaseModel):
     matched_skills: str = ""
     ats_source: str = ""
     posted_at: datetime | None = None
+    gateway: bool = False
 
     @field_validator("url")
     @classmethod
@@ -323,6 +330,7 @@ class OverflowJobPayload(BaseModel):
     false_positive_kos: list[str] = Field(default_factory=list)
     verdict: str = "APPLY_PRIORITY"
     posted_at: datetime | None = None
+    gateway: bool = False
 
     @model_validator(mode="before")
     @classmethod

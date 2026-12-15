@@ -86,7 +86,7 @@
               {% set age_badge = item.posted_age_label(now_utc) %}
               <div style="margin:0 0 {{ tokens.item_margin_bottom }} 0;">
                 <p style="margin:0; padding:0; word-break:break-word; overflow-wrap:break-word;">
-                  <a class="role-link" style="text-decoration:{{ tokens.link_decoration }}; color:{{ tokens.link_colour }};" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }} &ndash; {{ item.company }}, {{ item.location }}</a>{% if age_badge %} <span class="role-age" style="font-size:{{ tokens.subline_font_size }}; color:{{ tokens.text_subtle }}; white-space:nowrap;">&middot; {{ age_badge }}</span>{% endif %}
+                  <a class="role-link" style="text-decoration:{{ tokens.link_decoration }}; color:{{ tokens.link_colour }};" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }} &ndash; {{ item.company }}, {{ item.location }}</a>{% if age_badge %} <span class="role-age" style="font-size:{{ tokens.subline_font_size }}; color:{{ tokens.text_subtle }}; white-space:nowrap;">&middot; {{ age_badge }}</span>{% endif %}{% if item.gateway %} <span class="role-age" style="font-size:{{ tokens.subline_font_size }}; color:{{ tokens.text_subtle }}; white-space:nowrap;">&middot; Gateway</span>{% endif %}
                 </p>
                 {% if item.tech_stack %}
                 <p class="role-stack" style="margin:{{ tokens.subline_margin_top }} 0 0 0; padding:0; font-size:{{ tokens.subline_font_size }}; line-height:{{ tokens.subline_line_height }}; color:{{ tokens.text_muted }}; word-break:break-word; overflow-wrap:break-word;">

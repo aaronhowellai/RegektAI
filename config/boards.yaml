@@ -93,6 +93,7 @@ boards:
     ats: ashby
     slug: "attio"
     vertical: previous_job_parity
+    gateway: true
 
   - company: "Contentful"
     ats: greenhouse
@@ -368,6 +369,7 @@ boards:
     ats: greenhouse
     slug: "monzo"
     vertical: junior_ai
+    gateway: true
 
   - company: "Multiverse"
     ats: ashby
@@ -378,6 +380,7 @@ boards:
     ats: ashby
     slug: "synthesia"
     vertical: junior_ai
+    gateway: true
 
   - company: "Deliveroo"
     ats: greenhouse
@@ -483,6 +486,7 @@ boards:
     ats: greenhouse
     slug: "cleo"
     vertical: junior_ai
+    gateway: true
 
   - company: "ComplyAdvantage"
     ats: greenhouse
@@ -659,6 +663,7 @@ boards:
     ats: ashby
     slug: "elevenlabs"
     vertical: ai_startup
+    gateway: true
 
   - company: "Granola"
     ats: ashby
@@ -674,16 +679,19 @@ boards:
     ats: ashby
     slug: "harvey"
     vertical: ai_startup
+    gateway: true
 
   - company: "Legora"
     ats: ashby
     slug: "legora"
     vertical: ai_startup
+    gateway: true
 
   - company: "Anthropic"
     ats: greenhouse
     slug: "anthropic"
     vertical: ai_startup
+    gateway: true
 
   - company: "Linear"
     ats: ashby
@@ -699,6 +707,7 @@ boards:
     ats: greenhouse
     slug: "isomorphiclabs"
     vertical: ai_startup
+    gateway: true
 
   - company: "Stability AI"
     ats: greenhouse
@@ -709,6 +718,7 @@ boards:
     ats: ashby
     slug: "openai"
     vertical: ai_startup
+    gateway: true
 
   - company: "Sierra"
     ats: ashby
@@ -739,6 +749,7 @@ boards:
     ats: ashby
     slug: "cognition"
     vertical: ai_startup
+    gateway: true
 
   - company: "Decagon"
     ats: ashby
@@ -774,6 +785,7 @@ boards:
     ats: ashby
     slug: "poolside"
     vertical: ai_startup
+    gateway: true
 
   - company: "Replit"
     ats: ashby
@@ -814,6 +826,7 @@ boards:
     ats: ashby
     slug: "faculty"
     vertical: ai_startup
+    gateway: true
 
   - company: "Gorgias"
     ats: ashby
@@ -824,6 +837,7 @@ boards:
     ats: ashby
     slug: "latentlabs"
     vertical: ai_startup
+    gateway: true
 
   - company: "Paid"
     ats: ashby
@@ -854,6 +868,7 @@ boards:
     ats: ashby
     slug: "wayve"
     vertical: ai_startup
+    gateway: true
 
   - company: "Wordsmith AI"
     ats: ashby
@@ -884,6 +899,7 @@ boards:
     ats: greenhouse
     slug: "physicsx"
     vertical: ai_startup
+    gateway: true
 
   - company: "Composio"
     ats: ashby
@@ -1095,6 +1111,7 @@ boards:
     ats: ashby
     slug: "oxa"
     vertical: ai_startup
+    gateway: true
 
   - company: "Oyster"
     ats: ashby
@@ -1285,6 +1302,7 @@ boards:
     ats: lever
     slug: "healx"
     vertical: ai_startup
+    gateway: true
 
   - company: "Jobandtalent"
     ats: lever
@@ -2786,6 +2804,7 @@ boards:
     ats: ashby
     slug: "gradient-labs"
     vertical: ai_startup
+    gateway: true
 
   - company: "Happl"
     ats: ashby
@@ -3347,6 +3366,7 @@ boards:
     ats: ashby
     slug: "mistral.ai"
     vertical: ai_startup
+    gateway: true
 
   - company: "Oneleet"
     ats: ashby
@@ -3468,6 +3488,7 @@ boards:
     ats: ashby
     slug: "cuspai"
     vertical: ai_startup
+    gateway: true
 
   - company: "Distyl"
     ats: ashby
@@ -3583,6 +3604,7 @@ boards:
     ats: ashby
     slug: "solve.ai"
     vertical: ai_startup
+    gateway: true
 
   - company: "Tattvam"
     ats: ashby
@@ -7070,6 +7092,7 @@ boards:
     ats: ashby
     slug: "lawhive"
     vertical: ai_startup
+    gateway: true
 
   - company: "Odin"
     ats: ashby
@@ -7614,19 +7637,23 @@ boards:
     ats: ashby
     slug: "openai-deployment-company"
     vertical: ai_startup
+    gateway: true
 
   # --- Frontier-Lab Affiliated London Startups (OpenAI / Anthropic / Google-GDM-GV-CapitalG) ---
   - company: "Tessl"
     ats: pinpoint
     slug: "tessl"
     vertical: ai_startup
+    gateway: true
 
   - company: "Nothing"
     ats: pinpoint
     slug: "nothing"
     vertical: ai_startup
+    gateway: true
 
   - company: "Speak"
     ats: ashby
     slug: "speak"
     vertical: ai_startup
+    gateway: true

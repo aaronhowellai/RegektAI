@@ -29,6 +29,7 @@ class DigestMatchItem(BaseModel):
     tech_stack: str = ""
     false_positive_kos: list[str] = Field(default_factory=list)
     posted_at: datetime | None = None
+    gateway: bool = False
 
     @field_validator("url")
     @classmethod
@@ -140,8 +141,9 @@ def render_apple_digest(
         lines.append("")
         for m in matches:
             age_label = m.posted_age_label(ref_now)
-            age_suffix = f" ({age_label})" if age_label else ""
-            lines.append(f"{m.title} – {m.company}, {m.location}{age_suffix}")
+            meta_parts = [p for p in (age_label, "Gateway" if m.gateway else "") if p]
+            meta_suffix = f" ({' · '.join(meta_parts)})" if meta_parts else ""
+            lines.append(f"{m.title} – {m.company}, {m.location}{meta_suffix}")
             if m.tech_stack:
                 lines.append(f"  {m.tech_stack}")
             lines.append(f"  {m.url}")

@@ -177,4 +177,5 @@ def score_raw_job(job: RawATSJob, profile: CandidateProfile) -> JobCandidate:
         matched_skills=tech_stack_str,
         ats_source=job.ats_source,
         posted_at=job.posted_at,
+        gateway=job.gateway,
     )

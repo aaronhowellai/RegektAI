@@ -381,6 +381,7 @@ def rank_and_partition_digest(
                 tech_stack=c.matched_skills,
                 false_positive_kos=ver.false_positive_kos,
                 posted_at=c.posted_at,
+                gateway=c.gateway,
             )
             scored_matches.append((c, item, fp, ver, tools_used, used_tag))
         else:
@@ -421,7 +422,7 @@ def rank_and_partition_digest(
 
     scored_matches.sort(
         key=lambda tup: (
-            -compute_surface_score(tup[1].adjusted_score, tup[1].posted_at, now_utc),
+            -compute_surface_score(tup[1].adjusted_score, tup[1].posted_at, now_utc, gateway=tup[1].gateway),
             -tup[1].adjusted_score,
             tup[1].url.lower(),
         )
@@ -447,6 +448,7 @@ def rank_and_partition_digest(
                     false_positive_kos=item.false_positive_kos,
                     verdict=ver.true_verdict,
                     posted_at=item.posted_at,
+                    gateway=item.gateway,
                 )
             )
         partition.log_entries.append(
@@ -1322,7 +1324,7 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
     # Dynamically re-rank pending overflow pool by freshness-weighted surface_score at drain time
     eligible.sort(
         key=lambda p: (
-            -compute_surface_score(p.adjusted_score, p.posted_at, resolved_utc),
+            -compute_surface_score(p.adjusted_score, p.posted_at, resolved_utc, gateway=p.gateway),
             -p.adjusted_score,
             p.url.lower(),
             p.fingerprint,
@@ -1343,6 +1345,7 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
             tech_stack=p.tech_stack,
             false_positive_kos=p.false_positive_kos,
             posted_at=p.posted_at,
+            gateway=p.gateway,
         )
         for p in batch
     ]
