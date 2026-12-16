@@ -34,7 +34,14 @@ from regektai.runlog import RunLogEntry, RunLogger
 from regektai.scorer import score_raw_job
 from regektai.store import SQLiteStateStore, StateStore, is_company_in_applied_set, make_job_fingerprint
 from regektai.telemetry import LLMUsageTracker, StageTimer, get_peak_rss_mb, log_event
+from regektai.streaming import (
+    TIER_PRIORITY_RANK,
+    classify_freshness_tier,
+    is_in_quiet_hours,
+    should_stream_now,
+)
 from regektai.triage import EmailCategory, decide_triage_action, heuristic_classify_email
+from regektai.whatsapp import format_whatsapp_flash_alert, send_callmebot_whatsapp
 from regektai.verifier import (
     VERIFIER_PROMPT_TEMPLATE,
     FallbackCircuitBreaker,
@@ -382,6 +389,7 @@ def rank_and_partition_digest(
                 false_positive_kos=ver.false_positive_kos,
                 posted_at=c.posted_at,
                 gateway=c.gateway,
+                ats_source=c.ats_source,
             )
             scored_matches.append((c, item, fp, ver, tools_used, used_tag))
         else:
@@ -449,6 +457,7 @@ def rank_and_partition_digest(
                     verdict=ver.true_verdict,
                     posted_at=item.posted_at,
                     gateway=item.gateway,
+                    ats_source=item.ats_source,
                 )
             )
         partition.log_entries.append(
@@ -506,6 +515,44 @@ def _sync_board_health_if_firestore(
         )
 
 
+def _maybe_send_whatsapp_flash(
+    matches: list[DigestMatchItem],
+    *,
+    cfg: RegektConfig,
+    now_uk: datetime,
+    now_utc: datetime,
+    prep_doc_url: str | None = None,
+    run_id: str = "",
+) -> dict[str, Any]:
+    """Send CallMeBot WhatsApp duplicate alert for <24h Flash roles when enabled and outside quiet hours."""
+    scfg = cfg.streaming
+    if not (scfg.enabled and scfg.tier1_flash_enabled and scfg.whatsapp_enabled):
+        return {"sent": False, "reason": "disabled_by_config"}
+    if is_in_quiet_hours(now_uk, scfg.tier1_quiet_start_hour, scfg.tier1_quiet_end_hour):
+        return {"sent": False, "reason": "quiet_hours"}
+    flash_matches = [
+        m for m in matches if classify_freshness_tier(m.posted_at, now_utc) == "flash_24h"
+    ]
+    if not flash_matches:
+        return {"sent": False, "reason": "no_flash_24h_matches"}
+    msg = format_whatsapp_flash_alert(
+        flash_matches,
+        cfg=scfg,
+        prep_doc_url=prep_doc_url,
+        now_utc=now_utc,
+    )
+    res = send_callmebot_whatsapp(msg)
+    log_event(
+        "whatsapp_flash_alert",
+        f"WhatsApp <24h Flash duplicate alert: {res.get('reason')}",
+        run_id=run_id,
+        flash_count=len(flash_matches),
+        sent=bool(res.get("sent")),
+        reason=str(res.get("reason", "")),
+    )
+    return res
+
+
 def deliver_digest(
     args: argparse.Namespace,
     *,
@@ -524,11 +571,12 @@ def deliver_digest(
     crawl_errors: list[str],
     board_outcomes: dict[str, str],
     run_id: str,
+    prep_doc_url: str | None = None,
 ) -> tuple[int, int]:
     """Split Phase 4: render Apple digest, commit state pre-send with GmailClientError rollback, and send."""
     digest = render_apple_digest(
         recipient_name=cfg.recipient_name,
-        slot_label="Morning" if args.slot == "morning" else "Evening",
+        slot_label="Morning" if args.slot == "morning" else ("Intraday Flash" if args.slot == "intraday" else "Evening"),
         run_date_uk=now_uk.strftime("%d %b %Y, %H:%M UK"),
         min_score=cfg.filtering.min_score_threshold,
         daily_cap=cfg.filtering.daily_cap,
@@ -539,6 +587,7 @@ def deliver_digest(
         critical_alerts=critical_alerts,
         routine_triaged_count=routine_count,
         now_utc=run_now_utc,
+        include_ats_badge=cfg.streaming.include_ats_badge,
     )
 
     out_file = write_preview_html(digest, _resolve_writable_output_path(args.preview_out))
@@ -588,6 +637,14 @@ def deliver_digest(
 
         store.record_crawl_run_at(_utc_now())
         _sync_board_health_if_firestore(store, board_outcomes, run_id=run_id)
+        _maybe_send_whatsapp_flash(
+            partition.matches,
+            cfg=cfg,
+            now_uk=now_uk,
+            now_utc=run_now_utc,
+            prep_doc_url=prep_doc_url,
+            run_id=run_id,
+        )
         if partition.overflow_payloads:
             print(
                 f"[OVERFLOW] Queued {len(partition.overflow_payloads)} additional match(es) "
@@ -1144,6 +1201,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             crawl_errors=crawl_res.crawl_errors,
             board_outcomes=crawl_res.board_outcomes,
             run_id=run_id,
+            prep_doc_url=prep_doc_url,
         )
         if delivery_rc != 0:
             return delivery_rc
@@ -1307,13 +1365,18 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
         )
         return 0
 
-    # Enforce minimum spacing (default 2.0h) with a 5-minute grace window to avoid clock-slip
+    # Flash (<24h) bypasses min_email_spacing_hours outside quiet hours (02:00-04:00 UK)
+    has_live_flash = any(
+        classify_freshness_tier(p.posted_at, resolved_utc) == "flash_24h"
+        and should_stream_now("flash_24h", now_uk, cfg.streaming)
+        for p in eligible
+    )
     last_sent = store.get_last_digest_sent_at()
     effective_spacing_hours = max(
         0.0, cfg.filtering.min_email_spacing_hours - (OVERFLOW_SPACING_GRACE_MINUTES / 60.0)
     )
     min_spacing = timedelta(hours=effective_spacing_hours)
-    if last_sent is not None and not args.force:
+    if last_sent is not None and not args.force and not has_live_flash:
         elapsed = resolved_utc - last_sent
         if elapsed < min_spacing:
             remaining_mins = int((min_spacing - elapsed).total_seconds() // 60)
@@ -1330,9 +1393,10 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
             )
             return 0
 
-    # Dynamically re-rank pending overflow pool by freshness-weighted surface_score at drain time
+    # Dynamically re-rank pending overflow pool by freshness tier first, then surface_score
     eligible.sort(
         key=lambda p: (
+            TIER_PRIORITY_RANK[classify_freshness_tier(p.posted_at, resolved_utc)],
             -compute_surface_score(p.adjusted_score, p.posted_at, resolved_utc, gateway=p.gateway),
             -p.adjusted_score,
             p.url.lower(),
@@ -1355,9 +1419,11 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
             false_positive_kos=p.false_positive_kos,
             posted_at=p.posted_at,
             gateway=p.gateway,
+            ats_source=p.ats_source,
         )
         for p in batch
     ]
+    prep_url: str | None = None
 
     # Fail-safe Stage 3 prep doc for this overflow batch
     if (cfg.application_prep.enabled or args.with_prep) and matches:
@@ -1425,6 +1491,7 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
         critical_alerts=[],
         routine_triaged_count=0,
         now_utc=resolved_utc,
+        include_ats_badge=cfg.streaming.include_ats_badge,
     )
     write_preview_html(digest, _resolve_writable_output_path(args.preview_out))
     log_event(
@@ -1461,6 +1528,14 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
         try:
             gmail = GmailClient()
             msg_id = gmail.send_digest(sender=cfg.recipient_email, recipient=cfg.recipient_email, digest=digest)
+            _maybe_send_whatsapp_flash(
+                matches,
+                cfg=cfg,
+                now_uk=now_uk,
+                now_utc=resolved_utc,
+                prep_doc_url=prep_url,
+                run_id=drain_id,
+            )
         except GmailClientError as exc:
             # Roll back pre-send commit ONLY on deterministic pre-send GmailClientError
             store.mark_overflow_status(sent_fps, status="pending", day_uk="")
@@ -1614,7 +1689,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_run = sub.add_parser("run", help="Run a digest cycle")
-    p_run.add_argument("--slot", choices=["morning", "evening"], default="morning")
+    p_run.add_argument("--slot", choices=["morning", "evening", "intraday"], default="morning")
     p_run.add_argument("--dry-run", action="store_true", help="Run without sending email or mutating seen_jobs")
     p_run.add_argument("--offline", action="store_true", help="Force deterministic offline verifier (no LLM calls)")
     p_run.add_argument("--provider", choices=["vertexai", "openai", "google-genai", "offline"], default=None, help="Override LLM verifier provider")

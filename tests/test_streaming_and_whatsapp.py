@@ -1,0 +1,136 @@
+"""Stubbed unit tests for 4-tier freshness streaming rules, ATS email badges, and CallMeBot WhatsApp alerts."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from regektai.config import StreamingConfig
+from regektai.mailer import DigestMatchItem, render_apple_digest
+from regektai.streaming import (
+    classify_freshness_tier,
+    format_ats_label,
+    is_in_quiet_hours,
+    should_stream_now,
+)
+from regektai.whatsapp import format_whatsapp_flash_alert, send_callmebot_whatsapp
+
+UK_TZ = ZoneInfo("Europe/London")
+
+
+def test_classify_freshness_tiers() -> None:
+    now = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+    assert classify_freshness_tier(now - timedelta(hours=3), now) == "flash_24h"
+    assert classify_freshness_tier(now - timedelta(hours=23, minutes=59), now) == "flash_24h"
+    assert classify_freshness_tier(now - timedelta(hours=24), now) == "priority_48h"
+    assert classify_freshness_tier(now - timedelta(hours=47), now) == "priority_48h"
+    assert classify_freshness_tier(now - timedelta(hours=48), now) == "closing_72h"
+    assert classify_freshness_tier(now - timedelta(hours=71), now) == "closing_72h"
+    assert classify_freshness_tier(now - timedelta(hours=72), now) == "normal"
+    assert classify_freshness_tier(None, now) == "normal"
+
+
+def test_tier1_flash_quiet_hours_2am_to_4am_uk() -> None:
+    cfg = StreamingConfig()
+    assert cfg.tier1_quiet_start_hour == 2
+    assert cfg.tier1_quiet_end_hour == 4
+
+    # Quiet between 02:00 and 03:59 UK
+    assert is_in_quiet_hours(datetime(2026, 12, 16, 2, 0, tzinfo=UK_TZ), 2, 4) is True
+    assert is_in_quiet_hours(datetime(2026, 12, 16, 3, 59, tzinfo=UK_TZ), 2, 4) is True
+    assert should_stream_now("flash_24h", datetime(2026, 12, 16, 2, 30, tzinfo=UK_TZ), cfg) is False
+
+    # Active around the clock outside 02:00-04:00 (01:59, 04:00, 14:00, 23:45)
+    for h in (0, 1, 4, 7, 14, 21, 23):
+        assert should_stream_now("flash_24h", datetime(2026, 12, 16, h, 15, tzinfo=UK_TZ), cfg) is True
+
+
+def test_individual_boolean_toggles() -> None:
+    midday = datetime(2026, 12, 16, 14, 0, tzinfo=UK_TZ)
+    afternoon_closing = datetime(2026, 12, 16, 16, 30, tzinfo=UK_TZ)
+
+    # Master kill switch
+    off_cfg = StreamingConfig(enabled=False)
+    assert should_stream_now("flash_24h", midday, off_cfg) is False
+    assert should_stream_now("priority_48h", midday, off_cfg) is False
+
+    # Individual tier switches
+    assert should_stream_now("flash_24h", midday, StreamingConfig(tier1_flash_enabled=False)) is False
+    assert should_stream_now("priority_48h", midday, StreamingConfig(tier2_priority_enabled=False)) is False
+    assert should_stream_now("closing_72h", afternoon_closing, StreamingConfig(tier3_closing_enabled=True)) is True
+    assert should_stream_now("closing_72h", afternoon_closing, StreamingConfig(tier3_closing_enabled=False)) is False
+    assert should_stream_now("normal", midday, StreamingConfig(tier4_normal_enabled=True), is_scheduled_morning=False) is False
+    assert should_stream_now("normal", midday, StreamingConfig(tier4_normal_enabled=True), is_scheduled_morning=True) is True
+    assert should_stream_now("normal", midday, StreamingConfig(tier4_normal_enabled=False), is_scheduled_morning=True) is False
+
+
+def test_ats_badge_in_email_and_whatsapp() -> None:
+    assert format_ats_label("ashby") == "Ashby"
+    assert format_ats_label("workday") == "Workday"
+    assert format_ats_label("sitemap_careers") == "Custom / Proprietary"
+    assert format_ats_label("") == "Custom / Proprietary"
+
+    now = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+    item = DigestMatchItem(
+        company="Board Intelligence",
+        title="Product Engineer - AI Evaluation",
+        location="London",
+        url="https://jobs.lever.co/boardintelligence/123",
+        vertical="ai_startup",
+        adjusted_score=86.5,
+        posted_at=now - timedelta(hours=4),
+        gateway=True,
+        ats_source="lever",
+    )
+
+    # Email with ATS badge enabled
+    d_on = render_apple_digest(
+        recipient_name="Aaron",
+        slot_label="Intraday Flash",
+        run_date_uk="16 Dec 2026, 12:00 UK",
+        min_score=70.0,
+        daily_cap=12,
+        sent_today_total=1,
+        verticals=["ai_startup"],
+        matches=[item],
+        skips=[],
+        now_utc=now,
+        include_ats_badge=True,
+    )
+    assert "Lever" in d_on.html_body
+    assert "Lever" in d_on.text_body
+
+    # Email with ATS badge toggled off
+    d_off = render_apple_digest(
+        recipient_name="Aaron",
+        slot_label="Intraday Flash",
+        run_date_uk="16 Dec 2026, 12:00 UK",
+        min_score=70.0,
+        daily_cap=12,
+        sent_today_total=1,
+        verticals=["ai_startup"],
+        matches=[item],
+        skips=[],
+        now_utc=now,
+        include_ats_badge=False,
+    )
+    assert "&middot; Lever" not in d_off.html_body
+
+    # WhatsApp flash alert formatting with links + ATS + Prep Doc
+    wa_msg = format_whatsapp_flash_alert(
+        [item],
+        cfg=StreamingConfig(include_ats_badge=True, whatsapp_include_links=True),
+        prep_doc_url="https://docs.google.com/document/d/abc/edit",
+        now_utc=now,
+    )
+    assert "RegektAI Flash (<24h)" in wa_msg
+    assert "Board Intelligence" in wa_msg
+    assert "Lever" in wa_msg
+    assert "Gateway" in wa_msg
+    assert "https://jobs.lever.co/boardintelligence/123" in wa_msg
+    assert "Prep Doc: https://docs.google.com/document/d/abc/edit" in wa_msg
+
+    # WhatsApp fail-safe when credentials are missing
+    res = send_callmebot_whatsapp(wa_msg, phone="", api_key="")
+    assert res["sent"] is False
+    assert res["reason"] == "skipped_missing_credentials"

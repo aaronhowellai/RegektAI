@@ -878,9 +878,9 @@ def test_format_posted_age_and_apple_digest_age_badge_without_numeric_scores() -
     assert "3h ago" in digest.html_body
     assert "4d ago" in digest.html_body
     assert digest.html_body.count('class="role-age"') == 2
-    assert "(3h ago)" in digest.text_body
-    assert "(4d ago)" in digest.text_body
-    assert "UndatedAI, UK Remote\n" in digest.text_body
+    assert "(3h ago" in digest.text_body
+    assert "(4d ago" in digest.text_body
+    assert "UndatedAI, UK Remote (Custom / Proprietary)\n" in digest.text_body
 
     # Clean Apple card aesthetic: NO numeric scores anywhere on cards
     for score_str in ("87.3", "91.4", "84.6"):

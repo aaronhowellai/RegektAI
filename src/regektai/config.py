@@ -131,6 +131,22 @@ class ApplicationPrepConfig(BaseModel):
     create_google_doc: bool = True
 
 
+class StreamingConfig(BaseModel):
+    """Freshness-gated streaming rules & WhatsApp duplicate alerts (all individually toggleable)."""
+
+    enabled: bool = True
+    tier1_flash_enabled: bool = True
+    tier1_quiet_start_hour: int = Field(default=2, ge=0, le=23)
+    tier1_quiet_end_hour: int = Field(default=4, ge=0, le=23)
+    tier2_priority_enabled: bool = True
+    tier3_closing_enabled: bool = True
+    tier4_normal_enabled: bool = True
+    include_ats_badge: bool = True
+    whatsapp_enabled: bool = True
+    whatsapp_include_links: bool = True
+    whatsapp_provider: Literal["callmebot"] = "callmebot"
+
+
 class RegektConfig(BaseModel):
     recipient_name: str = "there"
     recipient_email: str = "you@example.com"
@@ -142,6 +158,7 @@ class RegektConfig(BaseModel):
     gmail_triage: GmailTriageConfig = Field(default_factory=GmailTriageConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
     application_prep: ApplicationPrepConfig = Field(default_factory=ApplicationPrepConfig)
+    streaming: StreamingConfig = Field(default_factory=StreamingConfig)
 
     @field_validator("timezone")
     @classmethod
@@ -185,6 +202,12 @@ def load_config(path: str | Path) -> RegektConfig:
         raw.setdefault("gmail_triage", {})["enabled"] = env_triage.strip().lower() in ("1", "true", "yes")
     if env_empty := os.getenv("REGEKTAI_SEND_IF_EMPTY"):
         raw.setdefault("filtering", {})["send_if_empty"] = env_empty.strip().lower() in ("1", "true", "yes")
+    if env_stream := os.getenv("REGEKTAI_STREAMING_ENABLED"):
+        raw.setdefault("streaming", {})["enabled"] = env_stream.strip().lower() in ("1", "true", "yes")
+    if env_wa := os.getenv("REGEKTAI_WHATSAPP_ENABLED"):
+        raw.setdefault("streaming", {})["whatsapp_enabled"] = env_wa.strip().lower() in ("1", "true", "yes")
+    if env_ats := os.getenv("REGEKTAI_INCLUDE_ATS_BADGE"):
+        raw.setdefault("streaming", {})["include_ats_badge"] = env_ats.strip().lower() in ("1", "true", "yes")
     return RegektConfig.model_validate(raw)
 
 

@@ -12,6 +12,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pydantic import BaseModel, Field, field_validator
 
 from regektai.models import format_posted_age, parse_utc_datetime, validate_https_url
+from regektai.streaming import format_ats_label
 from regektai.theme import DEFAULT_EMAIL_TOKENS, EmailDesignTokens
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -30,6 +31,12 @@ class DigestMatchItem(BaseModel):
     false_positive_kos: list[str] = Field(default_factory=list)
     posted_at: datetime | None = None
     gateway: bool = False
+    ats_source: str = ""
+
+    @property
+    def ats_label(self) -> str:
+        """Human-readable ATS platform badge (e.g. 'Ashby', 'Workday', 'Custom / Proprietary')."""
+        return format_ats_label(self.ats_source)
 
     @field_validator("url")
     @classmethod
@@ -100,6 +107,7 @@ def render_apple_digest(
     routine_triaged_count: int = 0,
     tokens: EmailDesignTokens | None = None,
     now_utc: datetime | None = None,
+    include_ats_badge: bool = True,
 ) -> RenderedDigest:
     """Render Apple-inspired HTML email (design-tokenised) and plain-text fallback."""
     critical_alerts = critical_alerts or []
@@ -131,6 +139,7 @@ def render_apple_digest(
         critical_alerts=critical_alerts,
         routine_triaged_count=routine_triaged_count,
         now_utc=ref_now,
+        include_ats_badge=include_ats_badge,
     )
 
     lines = [f"Hi {recipient_name},", ""]
@@ -141,7 +150,15 @@ def render_apple_digest(
         lines.append("")
         for m in matches:
             age_label = m.posted_age_label(ref_now)
-            meta_parts = [p for p in (age_label, "Gateway" if m.gateway else "") if p]
+            meta_parts = [
+                p
+                for p in (
+                    age_label,
+                    "Gateway" if m.gateway else "",
+                    m.ats_label if include_ats_badge else "",
+                )
+                if p
+            ]
             meta_suffix = f" ({' · '.join(meta_parts)})" if meta_parts else ""
             lines.append(f"{m.title} – {m.company}, {m.location}{meta_suffix}")
             if m.tech_stack:

@@ -79,3 +79,17 @@ gmail_triage:
 storage:
   backend: "sqlite" # "sqlite" (Phase 1 local) or "firestore" (Phase 2 GCP)
   sqlite_path: "data/private/regektai.db"
+
+# Freshness-gated streaming rules & WhatsApp alerts (flip any boolean to toggle on/off)
+streaming:
+  enabled: true
+  tier1_flash_enabled: true          # <24h immediate out-of-schedule stream
+  tier1_quiet_start_hour: 2          # Quiet cutoff start (02:00 UK)
+  tier1_quiet_end_hour: 4            # Quiet cutoff end (04:00 UK; active around the clock 04:00-02:00)
+  tier2_priority_enabled: true       # 24-48h intraday fast-track stream (08:00-20:00 UK)
+  tier3_closing_enabled: true        # 48-72h twice-daily stream (07:30 + 16:30 UK)
+  tier4_normal_enabled: true         # >72h / undated normal schedule only
+  include_ats_badge: true            # Attach ATS platform label (or Custom / Proprietary) to every listing
+  whatsapp_enabled: true             # Duplicate <24h Flash alerts to WhatsApp via CallMeBot
+  whatsapp_include_links: true       # Include clickable job URLs + prep doc link in WhatsApp alert
+  whatsapp_provider: "callmebot"

@@ -331,6 +331,7 @@ class OverflowJobPayload(BaseModel):
     verdict: str = "APPLY_PRIORITY"
     posted_at: datetime | None = None
     gateway: bool = False
+    ats_source: str = ""
 
     @model_validator(mode="before")
     @classmethod
