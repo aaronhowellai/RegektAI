@@ -449,8 +449,40 @@ def harvest_yc_software(client: httpx.Client, limit: int = 1200) -> list[tuple[s
     return results
 
 
+def probe_workable_lightweight(row_id: int, slug: str) -> dict[str, Any]:
+    """1-request Workable v3 probe (avoids 40x detail fetches that trigger Cloudflare 429)."""
+    url = f"https://apply.workable.com/api/v3/accounts/{slug}/jobs"
+    payload = {"query": "", "location": [], "department": [], "worktype": [], "remote": []}
+    try:
+        resp = httpx.post(url, json=payload, timeout=7.5, headers={"User-Agent": "RegektAI-Discovery/1.0"})
+    except Exception as exc:
+        return {"id": row_id, "ats": "workable", "slug": slug, "status": "error", "live_jobs": 0, "uk_sw_jobs": 0, "sample_title": "", "error": str(exc)[:180]}
+    if resp.status_code == 429:
+        return {"id": row_id, "ats": "workable", "slug": slug, "status": "queued", "live_jobs": 0, "uk_sw_jobs": 0, "sample_title": "", "error": "HTTP 429 rate limited"}
+    if resp.status_code != 200:
+        return {"id": row_id, "ats": "workable", "slug": slug, "status": "rejected_empty", "live_jobs": 0, "uk_sw_jobs": 0, "sample_title": "", "error": f"HTTP {resp.status_code}"}
+    items = (resp.json() or {}).get("results") or []
+    uk_sw = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        loc_obj = item.get("location") or {}
+        loc = " ".join(str(loc_obj.get(k) or "") for k in ("city", "region", "country")) if isinstance(loc_obj, dict) else str(loc_obj)
+        if item.get("remote"):
+            loc = f"{loc} Remote".strip()
+        if SOFTWARE_TITLE_RE.search(title) and is_uk_or_target_location(loc, ""):
+            uk_sw.append(title)
+    if uk_sw:
+        return {"id": row_id, "ats": "workable", "slug": slug, "status": "verified", "live_jobs": len(items), "uk_sw_jobs": len(uk_sw), "sample_title": uk_sw[0][:120], "error": ""}
+    sample = str(items[0].get("title") or "")[:120] if items and isinstance(items[0], dict) else ""
+    return {"id": row_id, "ats": "workable", "slug": slug, "status": "rejected_no_uk_sw", "live_jobs": len(items), "uk_sw_jobs": 0, "sample_title": sample, "error": ""}
+
+
 def probe_board(row: tuple[int, str, str, str]) -> dict[str, Any]:
     row_id, ats, slug, company_guess = row
+    if ats == "workable":
+        return probe_workable_lightweight(row_id, slug)
     board = BoardTarget(
         company=company_guess,
         ats=ats,  # type: ignore[arg-type]
