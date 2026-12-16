@@ -94,6 +94,7 @@ def test_sqlite_store_dedup_and_applied_exclusions(tmp_path) -> None:
 
 def test_failsafe_gmail_triage_never_marks_critical_or_low_conf_read() -> None:
     cfg = GmailTriageConfig(min_confidence_to_mark_read=0.85)
+    assert cfg.modify_gmail is False
 
     # Routine confirmation -> label + mark read
     conf = heuristic_classify_email("m1", "Plain <no-reply@ashbyhq.com>", "Thanks for applying to Plain!", "We received your application.")

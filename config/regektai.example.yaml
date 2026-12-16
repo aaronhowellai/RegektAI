@@ -68,7 +68,8 @@ llm_verifier:
   gcp_location: "global"
 
 gmail_triage:
-  enabled: false
+  enabled: true
+  modify_gmail: false
   mark_confirmations_read: true
   mark_holding_updates_read: true
   mark_rejections_read: true

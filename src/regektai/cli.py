@@ -34,7 +34,7 @@ from regektai.runlog import RunLogEntry, RunLogger
 from regektai.scorer import score_raw_job
 from regektai.store import SQLiteStateStore, StateStore, is_company_in_applied_set, make_job_fingerprint
 from regektai.telemetry import LLMUsageTracker, StageTimer, get_peak_rss_mb, log_event
-from regektai.triage import decide_triage_action, heuristic_classify_email
+from regektai.triage import EmailCategory, decide_triage_action, heuristic_classify_email
 from regektai.verifier import (
     VERIFIER_PROMPT_TEMPLATE,
     FallbackCircuitBreaker,
@@ -720,22 +720,31 @@ def cmd_run(args: argparse.Namespace) -> int:
             gmail_triage_client = GmailClient()
             recent_msgs = gmail_triage_client.search_messages(query="newer_than:2d", max_results=30)
             synced_cos = 0
+            syncable_categories = {
+                EmailCategory.CONFIRMATION,
+                EmailCategory.HOLDING_UPDATE,
+                EmailCategory.REJECTION,
+                EmailCategory.SCREENING,
+                EmailCategory.OA_1,
+                EmailCategory.OA_2,
+                EmailCategory.OFFER,
+            }
             for msg in recent_msgs:
                 res = heuristic_classify_email(
                     msg.message_id, msg.sender, msg.subject, msg.body_text or msg.snippet
                 )
                 act = decide_triage_action(res, cfg.gmail_triage)
-                gmail_triage_client.apply_triage_action(act, dry_run=False)
-                if act.sync_to_applied_companies and act.company_name:
+                # Strictly read-only: NEVER modify Gmail labels, stars, or read state.
+                if (
+                    act.sync_to_applied_companies
+                    and act.company_name
+                    and res.category in syncable_categories
+                ):
                     store.mark_company_applied(act.company_name, source="gmail_triage")
                     synced_cos += 1
-                if act.star_message:
-                    critical_alerts.append(act.model_dump())
-                elif act.mark_as_read:
-                    routine_count += 1
             print(
-                f"Stage 0 Triage (LIVE): scanned {len(recent_msgs)} msg(s) | "
-                f"routine={routine_count} | critical={len(critical_alerts)} | applied_synced={synced_cos}"
+                f"Stage 0 Triage (READ-ONLY SYNC): scanned {len(recent_msgs)} msg(s) | "
+                f"applied_synced={synced_cos} | gmail_writes=0"
             )
         except Exception as exc:  # noqa: BLE001
             print(f"[STAGE 0 TRIAGE SKIPPED - FAIL-SAFE] {type(exc).__name__}: {redact_url_secrets(str(exc))}")
@@ -1505,11 +1514,12 @@ def cmd_triage(args: argparse.Namespace) -> int:
         print(f"[GMAIL TRIAGE UNAVAILABLE] {exc}")
         return 1
 
-    print(f"Stage 0 Triage ({'DRY-RUN' if args.dry_run else 'LIVE'}): {len(messages)} message(s) for query: {args.query}")
+    effective_dry_run = args.dry_run or not cfg.gmail_triage.modify_gmail
+    print(f"Stage 0 Triage ({'READ-ONLY' if effective_dry_run else 'LIVE'}): {len(messages)} message(s) for query: {args.query}")
     for msg in messages:
         res = heuristic_classify_email(msg.message_id, msg.sender, msg.subject, msg.body_text or msg.snippet)
         act = decide_triage_action(res, cfg.gmail_triage)
-        plan = gmail.apply_triage_action(act, dry_run=args.dry_run)
+        plan = gmail.apply_triage_action(act, dry_run=effective_dry_run)
         if act.sync_to_applied_companies and args.seed_applied:
             store.mark_company_applied(act.company_name, source="gmail_triage")
         print(

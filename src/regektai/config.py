@@ -108,7 +108,8 @@ class LLMVerifierConfig(BaseModel):
 
 
 class GmailTriageConfig(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
+    modify_gmail: bool = False
     mark_confirmations_read: bool = True
     mark_holding_updates_read: bool = True
     mark_rejections_read: bool = True
