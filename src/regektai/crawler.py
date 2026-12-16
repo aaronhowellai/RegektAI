@@ -49,6 +49,10 @@ class BoardTarget(BaseModel):
         "personio",
         "rippling",
         "bamboohr",
+        "workday",
+        "breezy",
+        "gem",
+        "polymer",
         "hn_hiring",
         "remotive",
         "web_search_direct",
@@ -1386,6 +1390,293 @@ def _connector_sitemap_careers(
     )
 
 
+def parse_breezy_payload(board: BoardTarget, payload: Any) -> list[RawATSJob]:
+    """Parse Breezy HR public JSON array (https://{slug}.breezy.hr/json)."""
+    if not isinstance(payload, list):
+        return []
+    jobs: list[RawATSJob] = []
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("name") or "").strip()
+        url = str(item.get("url") or "").strip()
+        if not title or not url:
+            continue
+        loc_obj = item.get("location")
+        loc_parts: list[str] = []
+        if isinstance(loc_obj, dict):
+            if loc_obj.get("name"):
+                loc_parts.append(str(loc_obj["name"]).strip())
+            elif loc_obj.get("city") or loc_obj.get("country"):
+                city = str(loc_obj.get("city") or "").strip()
+                country = str((loc_obj.get("country") or {}).get("name") if isinstance(loc_obj.get("country"), dict) else loc_obj.get("country") or "").strip()
+                loc_parts.append(", ".join(p for p in (city, country) if p))
+            if loc_obj.get("is_remote"):
+                loc_parts.append("Remote")
+        loc = " / ".join(p for p in loc_parts if p) or "Unknown"
+        dept = str(item.get("department") or "").strip()
+        jd = f"{title}\n{dept}\n{loc}".strip()
+        posted = parse_utc_datetime(item.get("published_date") or item.get("creation_date"))
+        jobs.append(
+            RawATSJob(
+                company=board.company,
+                title=title,
+                location=loc,
+                url=url,
+                vertical=board.vertical,
+                ats_source="breezy",
+                jd_text=jd,
+                posted_at=posted,
+            )
+        )
+    return jobs
+
+
+def parse_gem_payload(board: BoardTarget, payload: Any) -> list[RawATSJob]:
+    """Parse Gem public job board JSON (https://api.gem.com/job_board/v0/{slug}/job_posts)."""
+    items = payload if isinstance(payload, list) else (payload.get("job_posts") if isinstance(payload, dict) else [])
+    if not isinstance(items, list):
+        return []
+    jobs: list[RawATSJob] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        url = str(item.get("absolute_url") or item.get("url") or "").strip()
+        if not title or not url:
+            continue
+        loc_obj = item.get("location")
+        if isinstance(loc_obj, dict):
+            loc = str(loc_obj.get("name") or "").strip() or "Unknown"
+        elif isinstance(loc_obj, str):
+            loc = loc_obj.strip() or "Unknown"
+        else:
+            locs = item.get("locations") or []
+            loc = ", ".join(str(x.get("name") if isinstance(x, dict) else x) for x in locs if x) or "Unknown"
+        jd = strip_html(str(item.get("content") or item.get("description") or "")) or f"{title} - {loc}"
+        posted = parse_utc_datetime(item.get("first_published_at") or item.get("updated_at") or item.get("created_at"))
+        jobs.append(
+            RawATSJob(
+                company=board.company,
+                title=title,
+                location=loc,
+                url=url,
+                vertical=board.vertical,
+                ats_source="gem",
+                jd_text=jd,
+                posted_at=posted,
+            )
+        )
+    return jobs
+
+
+def parse_polymer_payload(board: BoardTarget, payload: Any) -> list[RawATSJob]:
+    """Parse Polymer public job board JSON (https://api.polymer.co/v1/hire/organizations/{slug}/jobs)."""
+    items = payload.get("items") if isinstance(payload, dict) else payload
+    if not isinstance(items, list):
+        return []
+    jobs: list[RawATSJob] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        url = str(item.get("job_post_url") or item.get("url") or "").strip()
+        if not title or not url:
+            continue
+        loc_parts = [str(item.get(k) or "").strip() for k in ("city", "state", "country", "remoteness")]
+        loc = ", ".join(p for p in loc_parts if p) or "Unknown"
+        jd = strip_html(str(item.get("description") or "")) or f"{title} - {loc}"
+        posted = parse_utc_datetime(item.get("published_at") or item.get("created_at"))
+        jobs.append(
+            RawATSJob(
+                company=board.company,
+                title=title,
+                location=loc,
+                url=url,
+                vertical=board.vertical,
+                ats_source="polymer",
+                jd_text=jd,
+                posted_at=posted,
+            )
+        )
+    return jobs
+
+
+def _parse_workday_slug(slug: str) -> tuple[str, str, str]:
+    """Parse 'tenant|wdN|site' slug into (tenant, wd_host, site)."""
+    parts = [p.strip() for p in slug.split("|")]
+    if len(parts) != 3 or not all(parts):
+        raise ValueError(f"Invalid workday slug {slug!r}; expected 'tenant|wdN|site'")
+    return parts[0], parts[1], parts[2]
+
+
+def parse_workday_payload(
+    board: BoardTarget,
+    items: list[dict[str, Any]],
+    details: dict[str, dict[str, Any]],
+) -> list[RawATSJob]:
+    """Convert Workday CXS jobPostings + optional detail payloads into RawATSJob records."""
+    tenant, wd, site = _parse_workday_slug(board.slug)
+    base_web = f"https://{tenant}.{wd}.myworkdayjobs.com/{site}"
+    jobs: list[RawATSJob] = []
+    seen_paths: set[str] = set()
+    for item in items:
+        ext_path = str(item.get("externalPath") or "").strip()
+        title = str(item.get("title") or "").strip()
+        if not ext_path or not title or ext_path in seen_paths:
+            continue
+        seen_paths.add(ext_path)
+        detail = details.get(ext_path) or {}
+        info = detail.get("jobPostingInfo") if isinstance(detail.get("jobPostingInfo"), dict) else {}
+        url = str(info.get("externalUrl") or f"{base_web}{ext_path}").strip()
+        loc = str(info.get("location") or item.get("locationsText") or "Unknown").strip() or "Unknown"
+        jd_html = str(info.get("jobDescription") or "")
+        jd = strip_html(jd_html) if jd_html else f"{title} - {loc}"
+        posted = parse_utc_datetime(info.get("startDate") or item.get("postedOn"))
+        jobs.append(
+            RawATSJob(
+                company=board.company,
+                title=title,
+                location=loc,
+                url=url,
+                vertical=board.vertical,
+                ats_source="workday",
+                jd_text=jd,
+                posted_at=posted,
+            )
+        )
+    return jobs
+
+
+def _fetch_workday_jobs(
+    board: BoardTarget,
+    timeout: float,
+    *,
+    profile: CandidateProfile | None = None,
+    allowed_locations: list[str] | None = None,
+    transport: HttpTransport | None = None,
+) -> list[RawATSJob]:
+    """Fetch UK/EMEA software postings from a Workday CXS endpoint with targeted geo search."""
+    tenant, wd, site = _parse_workday_slug(board.slug)
+    api_base = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}"
+    list_url = f"{api_base}/jobs"
+
+    all_items: list[dict[str, Any]] = []
+    seen_paths: set[str] = set()
+
+    # Probe page 0 unfiltered first; if total > 60, also run targeted UK/London queries so large enterprise boards never hide UK jobs
+    search_terms = [""]
+    for idx, term in enumerate(search_terms):
+        payload = {"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": term}
+        fetch_kwargs: dict[str, Any] = {
+            "timeout": timeout,
+            "data": json.dumps(payload).encode("utf-8"),
+            "headers": {"Content-Type": "application/json", "Accept": "application/json"},
+        }
+        if transport is not None:
+            fetch_kwargs["transport"] = transport
+        res = _fetch_json(list_url, **fetch_kwargs)
+        if not isinstance(res, dict):
+            continue
+        postings = res.get("jobPostings")
+        if isinstance(postings, list):
+            for p in postings:
+                if isinstance(p, dict):
+                    ep = str(p.get("externalPath") or "").strip()
+                    if ep and ep not in seen_paths:
+                        seen_paths.add(ep)
+                        all_items.append(p)
+        if idx == 0 and int(res.get("total") or 0) > 20:
+            search_terms.extend(["United Kingdom", "London", "Remote"])
+
+    candidate_items: list[dict[str, Any]] = []
+    for item in all_items:
+        title = str(item.get("title") or "").strip()
+        loc = str(item.get("locationsText") or "").strip()
+        if allowed_locations and loc and not _location_matches(loc, allowed_locations):
+            continue
+        if profile is not None and title and not _title_matches_profile(title, profile):
+            continue
+        candidate_items.append(item)
+
+    details: dict[str, dict[str, Any]] = {}
+    detail_errors = 0
+    for item in candidate_items[:25]:
+        ep = str(item.get("externalPath") or "").strip()
+        if not ep:
+            continue
+        detail_url = f"{api_base}{ep}"
+        try:
+            d_kwargs: dict[str, Any] = {"timeout": timeout}
+            if transport is not None:
+                d_kwargs["transport"] = transport
+            d_res = _fetch_json(detail_url, **d_kwargs)
+            if isinstance(d_res, dict):
+                details[ep] = d_res
+        except Exception:
+            detail_errors += 1
+            if detail_errors >= MAX_DETAIL_FETCH_ERRORS:
+                break
+
+    return parse_workday_payload(board, candidate_items, details)
+
+
+def _connector_workday(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    return (
+        _fetch_workday_jobs(
+            board,
+            timeout=timeout,
+            profile=profile,
+            allowed_locations=allowed_locations,
+            transport=transport,
+        ),
+        None,
+    )
+
+
+def _connector_breezy(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://{board.slug}.breezy.hr/json"
+    return parse_breezy_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_gem(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://api.gem.com/job_board/v0/{board.slug}/job_posts"
+    return parse_gem_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
+def _connector_polymer(
+    board: BoardTarget,
+    *,
+    timeout: float,
+    profile: CandidateProfile | None,
+    allowed_locations: list[str] | None,
+    transport: HttpTransport | None,
+) -> tuple[list[RawATSJob], str | None]:
+    url = f"https://api.polymer.co/v1/hire/organizations/{board.slug}/jobs"
+    return parse_polymer_payload(board, _board_get_json(url, timeout=timeout, transport=transport)), None
+
+
 CONNECTORS: dict[str, ConnectorFn] = {
     "ashby": _connector_ashby,
     "greenhouse": _connector_greenhouse,
@@ -1398,6 +1689,10 @@ CONNECTORS: dict[str, ConnectorFn] = {
     "personio": _connector_personio,
     "rippling": _connector_rippling,
     "bamboohr": _connector_bamboohr,
+    "workday": _connector_workday,
+    "breezy": _connector_breezy,
+    "gem": _connector_gem,
+    "polymer": _connector_polymer,
     "hn_hiring": _connector_hn_hiring,
     "remotive": _connector_remotive,
     "web_search_direct": _connector_web_search_direct,

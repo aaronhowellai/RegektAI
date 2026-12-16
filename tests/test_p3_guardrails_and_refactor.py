@@ -421,7 +421,7 @@ def test_connectors_registry_parity_and_template_harness(monkeypatch) -> None:
     yaml_ats = {b.ats for b in boards}
     model_ats = set(get_args(BoardTarget.model_fields["ats"].annotation))
     assert set(CONNECTORS.keys()) == model_ats == yaml_ats
-    assert len(CONNECTORS) == 20
+    assert len(CONNECTORS) == 24
 
     # Template-Method harness redacts query secrets on exception
     board = BoardTarget(company="SecretBoard", ats="ashby", slug="secret-slug", vertical="ai_startup")

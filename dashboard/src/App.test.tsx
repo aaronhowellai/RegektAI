@@ -159,7 +159,11 @@ describe("RegektAI Dashboard", () => {
     expect(formatConnectorName("apple_jobs")).toBe("Apple Jobs");
     expect(formatConnectorName("netflix_jobs")).toBe("Netflix Jobs");
     expect(formatConnectorName("sitemap_careers")).toBe("Sitemap Careers");
-    expect(Object.keys(CONNECTOR_LABELS)).toHaveLength(20);
+    expect(formatConnectorName("workday")).toBe("Workday");
+    expect(formatConnectorName("breezy")).toBe("Breezy HR");
+    expect(formatConnectorName("gem")).toBe("Gem");
+    expect(formatConnectorName("polymer")).toBe("Polymer");
+    expect(Object.keys(CONNECTOR_LABELS)).toHaveLength(24);
     expect(formatConnectorName("custom_multi_part_ats")).toBe("Custom Multi Part Ats");
   });
 });
