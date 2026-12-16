@@ -13,7 +13,12 @@ from regektai.streaming import (
     is_in_quiet_hours,
     should_stream_now,
 )
-from regektai.whatsapp import format_whatsapp_flash_alert, send_callmebot_whatsapp
+from regektai.whatsapp import (
+    build_meta_whatsapp_payload,
+    format_whatsapp_flash_alert,
+    send_callmebot_whatsapp,
+    send_meta_whatsapp_cloud,
+)
 
 UK_TZ = ZoneInfo("Europe/London")
 
@@ -130,7 +135,27 @@ def test_ats_badge_in_email_and_whatsapp() -> None:
     assert "https://jobs.lever.co/boardintelligence/123" in wa_msg
     assert "Prep Doc: https://docs.google.com/document/d/abc/edit" in wa_msg
 
-    # WhatsApp fail-safe when credentials are missing
-    res = send_callmebot_whatsapp(wa_msg, phone="", api_key="")
-    assert res["sent"] is False
-    assert res["reason"] == "skipped_missing_credentials"
+    # WhatsApp fail-safe when credentials are missing (both Meta Cloud and CallMeBot)
+    res_meta = send_meta_whatsapp_cloud(wa_msg, access_token="", phone_number_id="", recipient_phone="")
+    assert res_meta["sent"] is False
+    assert res_meta["reason"] == "skipped_missing_credentials"
+
+    res_cb = send_callmebot_whatsapp(wa_msg, phone="", api_key="")
+    assert res_cb["sent"] is False
+    assert res_cb["reason"] == "skipped_missing_credentials"
+
+    # Official Meta WhatsApp Cloud API payload builders (text + 24/7 utility template)
+    p_text = build_meta_whatsapp_payload(recipient_phone="+44 7867 868863", message=wa_msg)
+    assert p_text["messaging_product"] == "whatsapp"
+    assert p_text["to"] == "447867868863"
+    assert p_text["type"] == "text"
+    assert "Board Intelligence" in p_text["text"]["body"]
+
+    p_tmpl = build_meta_whatsapp_payload(
+        recipient_phone="+44 7867 868863",
+        message=wa_msg,
+        template_name="regektai_flash_alert",
+    )
+    assert p_tmpl["type"] == "template"
+    assert p_tmpl["template"]["name"] == "regektai_flash_alert"
+    assert p_tmpl["template"]["components"][0]["parameters"][0]["type"] == "text"

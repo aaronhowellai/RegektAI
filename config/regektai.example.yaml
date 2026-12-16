@@ -92,4 +92,4 @@ streaming:
   include_ats_badge: true            # Attach ATS platform label (or Custom / Proprietary) to every listing
   whatsapp_enabled: true             # Duplicate <24h Flash alerts to WhatsApp via CallMeBot
   whatsapp_include_links: true       # Include clickable job URLs + prep doc link in WhatsApp alert
-  whatsapp_provider: "callmebot"
+  whatsapp_provider: "meta_cloud"    # Official Meta WhatsApp Cloud API ("meta_cloud" or "callmebot")

@@ -1,4 +1,4 @@
-"""Fail-safe CallMeBot WhatsApp alert duplicate notifier for <24h Flash opportunities."""
+"""Fail-safe WhatsApp <24h Flash alert notifier (Official Meta WhatsApp Cloud API + CallMeBot fallback)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from regektai.config import StreamingConfig
 from regektai.mailer import DigestMatchItem
 from regektai.streaming import format_ats_label
 
+META_GRAPH_VERSION = "v22.0"
 CALLMEBOT_ENDPOINT = "https://api.callmebot.com/whatsapp.php"
 MAX_WHATSAPP_CHARS = 3400
 
@@ -52,6 +53,96 @@ def format_whatsapp_flash_alert(
     return text
 
 
+def build_meta_whatsapp_payload(
+    *,
+    recipient_phone: str,
+    message: str,
+    template_name: str = "",
+    template_lang: str = "en_GB",
+) -> dict[str, Any]:
+    """Build an official Meta WhatsApp Cloud API JSON payload (template for 24/7 initiation, or text)."""
+    clean_to = recipient_phone.lstrip("+").replace(" ", "").strip()
+    if template_name.strip():
+        # Meta template parameters cannot contain raw newlines >4 or tabs; keep compact single-block summary
+        compact = " | ".join(line.strip() for line in message.splitlines() if line.strip())[:1000]
+        return {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": clean_to,
+            "type": "template",
+            "template": {
+                "name": template_name.strip(),
+                "language": {"code": template_lang},
+                "components": [
+                    {
+                        "type": "body",
+                        "parameters": [{"type": "text", "text": compact}],
+                    }
+                ],
+            },
+        }
+    return {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": clean_to,
+        "type": "text",
+        "text": {"preview_url": False, "body": message},
+    }
+
+
+def send_meta_whatsapp_cloud(
+    message: str,
+    *,
+    access_token: str | None = None,
+    phone_number_id: str | None = None,
+    recipient_phone: str | None = None,
+    template_name: str | None = None,
+    timeout: float = 15.0,
+) -> dict[str, Any]:
+    """Send a WhatsApp message via official Meta WhatsApp Cloud API. Never raises on missing creds."""
+    token = (access_token or os.getenv("WHATSAPP_ACCESS_TOKEN", "")).strip()
+    phone_id = (phone_number_id or os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")).strip()
+    to_phone = (recipient_phone or os.getenv("WHATSAPP_RECIPIENT_PHONE", "")).strip()
+    tmpl = (template_name if template_name is not None else os.getenv("WHATSAPP_TEMPLATE_NAME", "")).strip()
+
+    if not token or not phone_id or not to_phone:
+        return {
+            "sent": False,
+            "reason": "skipped_missing_credentials",
+            "detail": "Set WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, and WHATSAPP_RECIPIENT_PHONE.",
+        }
+
+    url = f"https://graph.facebook.com/{META_GRAPH_VERSION}/{phone_id}/messages"
+    payload = build_meta_whatsapp_payload(
+        recipient_phone=to_phone,
+        message=message,
+        template_name=tmpl,
+    )
+    try:
+        r = httpx.post(
+            url,
+            json=payload,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+            timeout=timeout,
+        )
+        ok = r.status_code in (200, 201)
+        return {
+            "sent": ok,
+            "status_code": r.status_code,
+            "reason": "sent" if ok else f"http_{r.status_code}",
+            "body_preview": r.text[:200],
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "sent": False,
+            "reason": f"error_{type(exc).__name__}",
+            "detail": str(exc)[:160],
+        }
+
+
 def send_callmebot_whatsapp(
     message: str,
     *,
@@ -86,3 +177,10 @@ def send_callmebot_whatsapp(
             "reason": f"error_{type(exc).__name__}",
             "detail": str(exc)[:160],
         }
+
+
+def send_whatsapp_flash_alert(message: str, *, provider: str = "meta_cloud") -> dict[str, Any]:
+    """Dispatch a WhatsApp Flash alert via the configured provider ('meta_cloud' or 'callmebot')."""
+    if provider == "callmebot":
+        return send_callmebot_whatsapp(message)
+    return send_meta_whatsapp_cloud(message)

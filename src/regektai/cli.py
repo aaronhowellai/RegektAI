@@ -41,7 +41,7 @@ from regektai.streaming import (
     should_stream_now,
 )
 from regektai.triage import EmailCategory, decide_triage_action, heuristic_classify_email
-from regektai.whatsapp import format_whatsapp_flash_alert, send_callmebot_whatsapp
+from regektai.whatsapp import format_whatsapp_flash_alert, send_whatsapp_flash_alert
 from regektai.verifier import (
     VERIFIER_PROMPT_TEMPLATE,
     FallbackCircuitBreaker,
@@ -541,7 +541,7 @@ def _maybe_send_whatsapp_flash(
         prep_doc_url=prep_doc_url,
         now_utc=now_utc,
     )
-    res = send_callmebot_whatsapp(msg)
+    res = send_whatsapp_flash_alert(msg, provider=scfg.whatsapp_provider)
     log_event(
         "whatsapp_flash_alert",
         f"WhatsApp <24h Flash duplicate alert: {res.get('reason')}",

@@ -144,7 +144,7 @@ class StreamingConfig(BaseModel):
     include_ats_badge: bool = True
     whatsapp_enabled: bool = True
     whatsapp_include_links: bool = True
-    whatsapp_provider: Literal["callmebot"] = "callmebot"
+    whatsapp_provider: Literal["meta_cloud", "callmebot"] = "meta_cloud"
 
 
 class RegektConfig(BaseModel):
