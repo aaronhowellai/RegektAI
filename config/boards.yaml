@@ -19410,3 +19410,31 @@ boards:
   ats: greenhouse
   slug: davinciderivatives
   vertical: previous_job_parity
+- company: Vena Solutions
+  ats: pinpoint
+  slug: vena
+  vertical: ai_startup
+- company: Rhaelm
+  ats: pinpoint
+  slug: rhaelm
+  vertical: ai_startup
+- company: Orbitalindustries
+  ats: ashby
+  slug: orbitalindustries
+  vertical: ai_startup
+- company: Isembard
+  ats: ashby
+  slug: isembard
+  vertical: ai_startup
+- company: Shemed
+  ats: greenhouse
+  slug: shemed
+  vertical: ai_startup
+- company: Novabook
+  ats: ashby
+  slug: novabook
+  vertical: ai_startup
+- company: Businesswire
+  ats: lever
+  slug: businesswire
+  vertical: ai_startup
