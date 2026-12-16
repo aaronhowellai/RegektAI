@@ -128,7 +128,7 @@ def test_ats_badge_in_email_and_whatsapp() -> None:
         prep_doc_url="https://docs.google.com/document/d/abc/edit",
         now_utc=now,
     )
-    assert "RegektAI Flash (<24h)" in wa_msg
+    assert "*RegektAI Flash* (1 new role)" in wa_msg
     assert "Board Intelligence" in wa_msg
     assert "Lever" in wa_msg
     assert "Gateway" in wa_msg

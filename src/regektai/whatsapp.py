@@ -29,7 +29,7 @@ def format_whatsapp_flash_alert(
     ref_now = now_utc or datetime.now(timezone.utc)
     n = len(matches)
     role_word = "role" if n == 1 else "roles"
-    lines = [f"RegektAI Flash (<24h) - {n} new {role_word}", ""]
+    lines = [f"*RegektAI Flash* ({n} new {role_word})", ""]
 
     for item in matches:
         age = item.posted_age_label(ref_now) or "<24h"
@@ -100,9 +100,9 @@ def send_meta_whatsapp_cloud(
     timeout: float = 15.0,
 ) -> dict[str, Any]:
     """Send a WhatsApp message via official Meta WhatsApp Cloud API. Never raises on missing creds."""
-    token = (access_token or os.getenv("WHATSAPP_ACCESS_TOKEN", "")).strip()
-    phone_id = (phone_number_id or os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")).strip()
-    to_phone = (recipient_phone or os.getenv("WHATSAPP_RECIPIENT_PHONE", "")).strip()
+    token = (access_token if access_token is not None else os.getenv("WHATSAPP_ACCESS_TOKEN", "")).strip()
+    phone_id = (phone_number_id if phone_number_id is not None else os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")).strip()
+    to_phone = (recipient_phone if recipient_phone is not None else os.getenv("WHATSAPP_RECIPIENT_PHONE", "")).strip()
     tmpl = (template_name if template_name is not None else os.getenv("WHATSAPP_TEMPLATE_NAME", "")).strip()
 
     if not token or not phone_id or not to_phone:
@@ -151,8 +151,8 @@ def send_callmebot_whatsapp(
     timeout: float = 15.0,
 ) -> dict[str, Any]:
     """Send a WhatsApp alert via CallMeBot API. Never raises on missing creds (fail-safe)."""
-    target_phone = (phone or os.getenv("CALLMEBOT_PHONE", "")).strip()
-    key = (api_key or os.getenv("CALLMEBOT_API_KEY", "")).strip()
+    target_phone = (phone if phone is not None else os.getenv("CALLMEBOT_PHONE", "")).strip()
+    key = (api_key if api_key is not None else os.getenv("CALLMEBOT_API_KEY", "")).strip()
     if not target_phone or not key:
         return {
             "sent": False,
