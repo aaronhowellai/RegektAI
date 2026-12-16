@@ -1702,8 +1702,8 @@ def cmd_whatsapp_webhook(args: argparse.Namespace) -> int:
     """Run the scale-to-zero Cloud Run HTTP webhook server for WhatsApp STOP/START/SLEEP commands."""
     from regektai.whatsapp_webhook import serve_whatsapp_webhook
 
-    cfg = load_config(args.config)
-    store = _build_state_store(cfg)
+    cfg, _ = _resolve_config(args.config)
+    store = _open_state_store(cfg)
     port = int(args.port or os.getenv("PORT", "8080"))
     serve_whatsapp_webhook(store=store, host="0.0.0.0", port=port)
     return 0
