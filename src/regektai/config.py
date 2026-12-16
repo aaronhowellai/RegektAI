@@ -108,7 +108,7 @@ class LLMVerifierConfig(BaseModel):
 
 
 class GmailTriageConfig(BaseModel):
-    enabled: bool = True
+    enabled: bool = False
     mark_confirmations_read: bool = True
     mark_holding_updates_read: bool = True
     mark_rejections_read: bool = True
@@ -180,6 +180,8 @@ def load_config(path: str | Path) -> RegektConfig:
         raw.setdefault("storage", {})["backend"] = env_backend
     if env_prep := os.getenv("REGEKTAI_ENABLE_APPLICATION_PREP"):
         raw.setdefault("application_prep", {})["enabled"] = env_prep.strip().lower() in ("1", "true", "yes")
+    if env_triage := os.getenv("REGEKTAI_ENABLE_GMAIL_TRIAGE"):
+        raw.setdefault("gmail_triage", {})["enabled"] = env_triage.strip().lower() in ("1", "true", "yes")
     if env_empty := os.getenv("REGEKTAI_SEND_IF_EMPTY"):
         raw.setdefault("filtering", {})["send_if_empty"] = env_empty.strip().lower() in ("1", "true", "yes")
     return RegektConfig.model_validate(raw)
