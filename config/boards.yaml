@@ -19438,3 +19438,19 @@ boards:
   ats: lever
   slug: businesswire
   vertical: ai_startup
+- company: Radley James
+  ats: sitemap_careers
+  slug: radleyjames.com
+  vertical: ai_startup
+- company: Oho Group
+  ats: sitemap_careers
+  slug: oho.co.uk
+  vertical: ai_startup
+- company: Xcede
+  ats: sitemap_careers
+  slug: xcede.com
+  vertical: ai_startup
+- company: Primis Talent
+  ats: sitemap_careers
+  slug: primis-talent.com
+  vertical: ai_startup
