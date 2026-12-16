@@ -154,8 +154,37 @@ def test_ats_badge_in_email_and_whatsapp() -> None:
     p_tmpl = build_meta_whatsapp_payload(
         recipient_phone="+44 7867 868863",
         message=wa_msg,
-        template_name="regektai_flash_alert",
+        template_name="regektai_role_update",
     )
     assert p_tmpl["type"] == "template"
-    assert p_tmpl["template"]["name"] == "regektai_flash_alert"
+    assert p_tmpl["template"]["name"] == "regektai_role_update"
     assert p_tmpl["template"]["components"][0]["parameters"][0]["type"] == "text"
+
+
+def test_meta_whatsapp_template_fallback_to_text(monkeypatch) -> None:
+    calls: list[dict] = []
+
+    class FakeResp:
+        def __init__(self, status_code: int, text: str) -> None:
+            self.status_code = status_code
+            self.text = text
+
+    def fake_post(url: str, *, json: dict, headers: dict, timeout: float):
+        calls.append(json)
+        if json.get("type") == "template":
+            return FakeResp(400, '{"error":{"message":"Template pending review"}}')
+        return FakeResp(200, '{"messages":[{"id":"wamid.test123"}]}')
+
+    monkeypatch.setattr("regektai.whatsapp.httpx.post", fake_post)
+    res = send_meta_whatsapp_cloud(
+        "*RegektAI Flash* (1 new role)",
+        access_token="tok",
+        phone_number_id="12345",
+        recipient_phone="447867868863",
+        template_name="regektai_role_update",
+    )
+    assert res["sent"] is True
+    assert res["reason"] == "sent_fallback_text"
+    assert len(calls) == 2
+    assert calls[0]["type"] == "template"
+    assert calls[1]["type"] == "text"

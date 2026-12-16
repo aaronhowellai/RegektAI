@@ -113,22 +113,34 @@ def send_meta_whatsapp_cloud(
         }
 
     url = f"https://graph.facebook.com/{META_GRAPH_VERSION}/{phone_id}/messages"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
     payload = build_meta_whatsapp_payload(
         recipient_phone=to_phone,
         message=message,
         template_name=tmpl,
     )
     try:
-        r = httpx.post(
-            url,
-            json=payload,
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json",
-            },
-            timeout=timeout,
-        )
+        r = httpx.post(url, json=payload, headers=headers, timeout=timeout)
         ok = r.status_code in (200, 201)
+        if not ok and tmpl:
+            # Automatic fallback to free-form text if the template is still PENDING/rejected
+            fallback_payload = build_meta_whatsapp_payload(
+                recipient_phone=to_phone,
+                message=message,
+                template_name="",
+            )
+            r_fb = httpx.post(url, json=fallback_payload, headers=headers, timeout=timeout)
+            fb_ok = r_fb.status_code in (200, 201)
+            return {
+                "sent": fb_ok,
+                "status_code": r_fb.status_code,
+                "reason": "sent_fallback_text" if fb_ok else f"http_{r_fb.status_code}",
+                "template_error": r.text[:160],
+                "body_preview": r_fb.text[:200],
+            }
         return {
             "sent": ok,
             "status_code": r.status_code,
