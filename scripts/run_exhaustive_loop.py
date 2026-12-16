@@ -72,6 +72,15 @@ ROLE_BUCKETS = [
     '("Product Engineer" OR "Forward Deployed" OR "Solutions Engineer")',
     '("Automation Engineer" OR "Integration Engineer" OR "AI Transformation")',
     '("Graduate Software" OR "Junior Software" OR "Associate Software" OR "Early Career" Engineer)',
+    # V2 Expansion (Broader stacks & enterprise engineering titles to discover live UK ATS boards)
+    '("React" OR "Next.js" OR "Node.js") ("Software Engineer" OR "Developer")',
+    '("FastAPI" OR "Django" OR "Flask" OR "PostgreSQL") Engineer',
+    '("C#" OR ".NET" OR "Java" OR "Golang" OR "Rust") ("Software Engineer" OR "Developer")',
+    '("QA Automation" OR "SDET" OR "Test Automation" OR "Playwright") Engineer',
+    '("Security Engineer" OR "DevSecOps" OR "Infrastructure Engineer")',
+    '("Technical Solutions" OR "Sales Engineer" OR "Implementation Engineer")',
+    '("Data Scientist" OR "Analytics Engineer" OR "AI Researcher")',
+    '("RAG" OR "LangChain" OR "OpenAI" OR "Anthropic" OR "MCP") Engineer',
 ]
 
 UK_GEO_SHARDS = [
@@ -81,6 +90,12 @@ UK_GEO_SHARDS = [
     '("Manchester" OR "Leeds" OR "Birmingham")',
     '("Edinburgh" OR "Glasgow" OR "Belfast")',
     '("Remote" "United Kingdom")',
+    # V2 Geo Expansion
+    '("Brighton" OR "Guildford" OR "Southampton" OR "Exeter")',
+    '("Nottingham" OR "Sheffield" OR "York" OR "Newcastle")',
+    '("Cardiff" OR "Liverpool" OR "Coventry" OR "Milton Keynes")',
+    '("EMEA" "Remote")',
+    '("UK" "Hybrid")',
 ]
 
 # Engine 2: Global Mega-PE / Growth Funds (Consider & Getro auto-discovery)
@@ -390,13 +405,13 @@ def run_engine3_cdx_round(
     mode_map = {f"{ats}:{pat}": mode for ats, pat, mode in CDX_TARGETS}
     total_inserted = 0
 
-    with httpx.Client(timeout=15.0, headers={"User-Agent": "RegektAI-Discovery/1.0"}) as client:
+    with httpx.Client(timeout=20.0, headers={"User-Agent": "RegektAI-Discovery/1.0"}) as client:
         consecutive_errs = 0
         for tkey, ats, pattern, resume_key in active:
             if consecutive_errs >= 2:
                 print("    [Engine 3 CDX] Backing off CDX for this round (rate-limited/timeout)")
                 break
-            time.sleep(0.8)
+            time.sleep(1.8)
             params: dict[str, Any] = {
                 "url": pattern,
                 "output": "json",
@@ -517,8 +532,9 @@ def main() -> int:
     load_env()
     parser = argparse.ArgumentParser(description="Exhaustive 3-Engine Enterprise + Mid-Market Discovery Loop")
     parser.add_argument("--workers", type=int, default=40)
-    parser.add_argument("--max-rounds", type=int, default=20)
+    parser.add_argument("--max-rounds", type=int, default=40)
     parser.add_argument("--skip-engine2", action="store_true", help="Skip Engine 2 if already completed on an earlier run")
+    parser.add_argument("--single-digit-threshold", type=float, default=10.0, help="Stop when 3-round rolling avg new boards drops below this threshold")
     args = parser.parse_args()
 
     brave_key = os.getenv("BRAVE_SEARCH_API_KEY", "")
@@ -527,14 +543,14 @@ def main() -> int:
     conn = bfs.init_db(DB_PATH)
     init_loop_tables(conn)
     seeded_q = seed_search_frontier(conn)
-    print(f"[Loop Init] Search frontier initialized (+{seeded_q} queries) | Provider: Brave Search API only")
+    rem_q = conn.execute("SELECT COUNT(*) FROM search_frontier WHERE status='pending'").fetchone()[0]
+    print(f"[Loop Init] Search frontier +{seeded_q} new queries ({rem_q} total pending) | Provider: Brave Search API only | Stop rule: 3-round rolling avg < {args.single_digit_threshold}")
 
-    e1_active = bool(brave_key)
-    e1_low_streak = 0
+    e1_active = bool(brave_key) and rem_q > 0
     e2_done = bool(args.skip_engine2)
     e3_active = True
-    e3_low_streak = 0
     grand_total_added = 0
+    active_round_adds: list[int] = []
 
     for rnd in range(1, args.max_rounds + 1):
         _, existing = bfs.load_existing_boards(BOARDS_PATH)
@@ -574,29 +590,25 @@ def main() -> int:
 
         grand_total_added += round_added
         _, updated_existing = bfs.load_existing_boards(BOARDS_PATH)
-        print(f"=== ROUND {rnd} SUMMARY: +{round_added} verified | cumulative_added=+{grand_total_added} | boards.yaml={len(updated_existing)} ===")
+        active_round_adds.append(round_added)
+        window = active_round_adds[-3:]
+        rolling_avg = sum(window) / len(window)
+        print(
+            f"=== ROUND {rnd} SUMMARY: +{round_added} verified | "
+            f"rolling_3_avg={rolling_avg:.2f} (stop < {args.single_digit_threshold}) | "
+            f"cumulative_added=+{grand_total_added} | boards.yaml={len(updated_existing)} ==="
+        )
 
-        # Optimal stopping rules
-        if e1_active:
-            if round_added < 3 and e1_q < 10:
-                e1_low_streak += 1
-            else:
-                e1_low_streak = 0
-            if e1_low_streak >= 3:
-                e1_active = False
-                print("  [Engine 1] EXHAUSTED (3 consecutive low-yield rounds)")
-
-        if e3_active:
-            if round_added < 3 and e3_q < 20:
-                e3_low_streak += 1
-            else:
-                e3_low_streak = 0
-            if e3_low_streak >= 2:
-                e3_active = False
-                print("  [Engine 3] EXHAUSTED (2 consecutive low-yield rounds)")
+        # Logarithmic diminishing-returns stopping rule: 3-round rolling average in single digits (< 10.0)
+        if len(active_round_adds) >= 3 and rolling_avg < args.single_digit_threshold:
+            print(
+                f"\n[THRESHOLD REACHED] 3-round rolling avg ({rolling_avg:.2f} boards/round; window={window}) "
+                f"dropped into single digits (< {args.single_digit_threshold}). Stopping cleanly!"
+            )
+            break
 
         if not e1_active and e2_done and not e3_active:
-            print("\n[LOOP COMPLETE] All 3 engines reached exhaustion!")
+            print("\n[LOOP COMPLETE] All 3 engines reached true frontier exhaustion!")
             break
 
     _, final_existing = bfs.load_existing_boards(BOARDS_PATH)
