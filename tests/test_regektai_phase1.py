@@ -202,7 +202,12 @@ def test_apple_html_digest_and_empty_state() -> None:
     assert "Skipped this run" not in d_full.html_body
     assert "Needs your attention" not in d_full.html_body
     mime = build_mime_message("me@example.com", "you@example.com", d_full)
-    assert mime.get_content_type() == "multipart/alternative"
+    assert mime.get_content_type() == "multipart/related"
+    parts = mime.get_payload()
+    assert isinstance(parts, list) and len(parts) == 2
+    assert parts[0].get_content_type() == "multipart/alternative"
+    assert parts[1].get_content_type() == "image/jpeg"
+    assert parts[1]["Content-ID"] == "<regektai-logo>"
 
     # Custom design tokens propagate cleanly into HTML
     custom_tokens = EmailDesignTokens(

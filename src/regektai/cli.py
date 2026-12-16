@@ -521,13 +521,26 @@ def _maybe_send_whatsapp_flash(
     cfg: RegektConfig,
     now_uk: datetime,
     now_utc: datetime,
+    store: StateStore | None = None,
     prep_doc_url: str | None = None,
     run_id: str = "",
 ) -> dict[str, Any]:
-    """Send CallMeBot WhatsApp duplicate alert for <24h Flash roles when enabled and outside quiet hours."""
+    """Send WhatsApp duplicate alert for <24h Flash roles when enabled, not STOP/SLEEPed, and outside quiet hours."""
     scfg = cfg.streaming
     if not (scfg.enabled and scfg.tier1_flash_enabled and scfg.whatsapp_enabled):
         return {"sent": False, "reason": "disabled_by_config"}
+    if store is not None:
+        from regektai.whatsapp_commands import is_whatsapp_alert_allowed
+
+        allowed, gate_reason = is_whatsapp_alert_allowed(store.get_whatsapp_prefs(), now_utc)
+        if not allowed:
+            log_event(
+                "whatsapp_flash_skipped",
+                f"WhatsApp <24h Flash alert suppressed by user command: {gate_reason}",
+                run_id=run_id,
+                reason=gate_reason,
+            )
+            return {"sent": False, "reason": gate_reason}
     if is_in_quiet_hours(now_uk, scfg.tier1_quiet_start_hour, scfg.tier1_quiet_end_hour):
         return {"sent": False, "reason": "quiet_hours"}
     flash_matches = [
@@ -642,6 +655,7 @@ def deliver_digest(
             cfg=cfg,
             now_uk=now_uk,
             now_utc=run_now_utc,
+            store=store,
             prep_doc_url=prep_doc_url,
             run_id=run_id,
         )
@@ -1533,6 +1547,7 @@ def cmd_drain_overflow(args: argparse.Namespace, *, now_utc: datetime | None = N
                 cfg=cfg,
                 now_uk=now_uk,
                 now_utc=resolved_utc,
+                store=store,
                 prep_doc_url=prep_url,
                 run_id=drain_id,
             )
@@ -1683,6 +1698,17 @@ def cmd_config(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_whatsapp_webhook(args: argparse.Namespace) -> int:
+    """Run the scale-to-zero Cloud Run HTTP webhook server for WhatsApp STOP/START/SLEEP commands."""
+    from regektai.whatsapp_webhook import serve_whatsapp_webhook
+
+    cfg = load_config(args.config)
+    store = _build_state_store(cfg)
+    port = int(args.port or os.getenv("PORT", "8080"))
+    serve_whatsapp_webhook(store=store, host="0.0.0.0", port=port)
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="regekt", description="RegektAI Autonomous Job Hunter CLI")
     parser.add_argument("--config", default=None, help="Path to YAML config (defaults to config/local.yaml)")
@@ -1759,6 +1785,10 @@ def main() -> int:
     p_cfg.add_argument("--days", type=str, default=None, help="Comma-separated active days, e.g. Mon,Tue,Wed,Thu,Fri")
     p_cfg.add_argument("--rest-until", type=str, default=None, help="ISO YYYY-MM-DD or 'none' to clear")
     p_cfg.set_defaults(func=cmd_config)
+
+    p_wh = sub.add_parser("whatsapp-webhook", help="Start Meta WhatsApp Cloud API webhook server (STOP/START/SLEEP)")
+    p_wh.add_argument("--port", type=int, default=0, help="Port to listen on (defaults to $PORT or 8080)")
+    p_wh.set_defaults(func=cmd_whatsapp_webhook)
 
     args = parser.parse_args()
     rc = args.func(args)

@@ -411,6 +411,36 @@ class FirestoreStateStore(StateStore):
             merge=True,
         )
 
+    def get_whatsapp_prefs(self) -> dict[str, Any]:
+        doc = self._meta_col.document("whatsapp_prefs").get()
+        if not getattr(doc, "exists", False):
+            return {"enabled": True, "sleep_until": None, "last_command": ""}
+        data = doc.to_dict() or {}
+        if not isinstance(data, dict):
+            return {"enabled": True, "sleep_until": None, "last_command": ""}
+        return {
+            "enabled": bool(data.get("enabled", True)),
+            "sleep_until": data.get("sleep_until"),
+            "last_command": str(data.get("last_command") or ""),
+        }
+
+    def set_whatsapp_prefs(
+        self,
+        *,
+        enabled: bool,
+        sleep_until: datetime | None = None,
+        last_command: str = "",
+    ) -> None:
+        self._meta_col.document("whatsapp_prefs").set(
+            {
+                "enabled": bool(enabled),
+                "sleep_until": sleep_until.astimezone(timezone.utc).isoformat() if sleep_until is not None else None,
+                "last_command": last_command.strip(),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            },
+            merge=True,
+        )
+
 
 def compute_board_health_delta(
     current_streaks: dict[str, int],

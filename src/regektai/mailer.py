@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
@@ -16,6 +17,7 @@ from regektai.streaming import format_ats_label
 from regektai.theme import DEFAULT_EMAIL_TOKENS, EmailDesignTokens
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
+BRAND_AVATAR_PATH = Path(__file__).parent / "assets" / "regektai_avatar.jpg"
 
 
 class DigestMatchItem(BaseModel):
@@ -175,14 +177,27 @@ def render_apple_digest(
 
 
 def build_mime_message(sender: str, recipient: str, digest: RenderedDigest) -> MIMEMultipart:
-    """Build RFC-compliant multipart/alternative MIME message ready for Gmail API."""
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = digest.subject
-    msg["From"] = sender
-    msg["To"] = recipient
-    msg.attach(MIMEText(digest.text_body, "plain", "utf-8"))
-    msg.attach(MIMEText(digest.html_body, "html", "utf-8"))
-    return msg
+    """Build RFC-compliant MIME message with inline brand avatar CID when referenced in HTML."""
+    alt = MIMEMultipart("alternative")
+    alt.attach(MIMEText(digest.text_body, "plain", "utf-8"))
+    alt.attach(MIMEText(digest.html_body, "html", "utf-8"))
+
+    if "cid:regektai-logo" in digest.html_body and BRAND_AVATAR_PATH.exists():
+        msg = MIMEMultipart("related")
+        msg["Subject"] = digest.subject
+        msg["From"] = sender
+        msg["To"] = recipient
+        msg.attach(alt)
+        img = MIMEImage(BRAND_AVATAR_PATH.read_bytes(), _subtype="jpeg")
+        img.add_header("Content-ID", "<regektai-logo>")
+        img.add_header("Content-Disposition", "inline", filename="regektai_avatar.jpg")
+        msg.attach(img)
+        return msg
+
+    alt["Subject"] = digest.subject
+    alt["From"] = sender
+    alt["To"] = recipient
+    return alt
 
 
 def write_preview_html(digest: RenderedDigest, output_path: str | Path) -> Path:

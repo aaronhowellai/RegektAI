@@ -214,6 +214,20 @@ class StateStore(ABC):
         """Record UTC timestamp of the latest completed main crawl run for staleness checks."""
         return None
 
+    def get_whatsapp_prefs(self) -> dict[str, Any]:
+        """Return persisted WhatsApp alert preferences (enabled, sleep_until, last_command)."""
+        return {"enabled": True, "sleep_until": None, "last_command": ""}
+
+    def set_whatsapp_prefs(
+        self,
+        *,
+        enabled: bool,
+        sleep_until: datetime | None = None,
+        last_command: str = "",
+    ) -> None:
+        """Persist WhatsApp alert preferences (STOP / START / SLEEP)."""
+        return None
+
 
 class SQLiteStateStore(StateStore):
     """Zero-infra local SQLite store for Phase 1 development and testing."""
@@ -490,4 +504,40 @@ class SQLiteStateStore(StateStore):
             conn.execute(
                 "INSERT OR REPLACE INTO digest_meta (key, value) VALUES ('last_crawl_run_at', ?)",
                 (iso,),
+            )
+
+    def get_whatsapp_prefs(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM digest_meta WHERE key = 'whatsapp_prefs'").fetchone()
+        if not row or not row[0]:
+            return {"enabled": True, "sleep_until": None, "last_command": ""}
+        try:
+            data = json.loads(row[0])
+            if isinstance(data, dict):
+                return {
+                    "enabled": bool(data.get("enabled", True)),
+                    "sleep_until": data.get("sleep_until"),
+                    "last_command": str(data.get("last_command") or ""),
+                }
+        except json.JSONDecodeError:
+            pass
+        return {"enabled": True, "sleep_until": None, "last_command": ""}
+
+    def set_whatsapp_prefs(
+        self,
+        *,
+        enabled: bool,
+        sleep_until: datetime | None = None,
+        last_command: str = "",
+    ) -> None:
+        payload = {
+            "enabled": bool(enabled),
+            "sleep_until": sleep_until.astimezone(timezone.utc).isoformat() if sleep_until is not None else None,
+            "last_command": last_command.strip(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO digest_meta (key, value) VALUES ('whatsapp_prefs', ?)",
+                (json.dumps(payload),),
             )
