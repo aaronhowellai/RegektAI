@@ -32,6 +32,10 @@ def render_prep_markdown(doc_title: str, results: list[JobPrepResult]) -> str:
         lines.append(f"# {r.company} - {r.title}")
         lines.append(f"- URL: {r.url}")
         lines.append(f"- Platform: {r.platform} | Action: {r.action}")
+        if r.recommended_cv:
+            lines.append(f"- Best-Fit CV: {r.recommended_cv}")
+        if r.recommended_cv_path:
+            lines.append(f"- PATH: {r.recommended_cv_path}")
         if r.reason:
             lines.append(f"- Note: {r.reason}")
         lines.append("")
@@ -60,6 +64,10 @@ def render_prep_markdown(doc_title: str, results: list[JobPrepResult]) -> str:
         lines.append("## Skipped (No Screening Questions)")
         for r in skipped:
             lines.append(f"- {r.company} - {r.title} ({r.url})")
+            if r.recommended_cv:
+                lines.append(f"  - Best-Fit CV: {r.recommended_cv}")
+            if r.recommended_cv_path:
+                lines.append(f"  - PATH: {r.recommended_cv_path}")
         lines.append("")
 
     return "\n".join(lines).strip() + "\n"
@@ -89,6 +97,8 @@ def render_prep_html(doc_title: str, results: list[JobPrepResult]) -> str:
         chunks.append(
             f"<p class='meta'><b>URL:</b> {url_html}<br>"
             f"<b>Platform:</b> {esc(r.platform)} | <b>Action:</b> {esc(r.action)}"
+            + (f"<br><b>Best-Fit CV:</b> {esc(r.recommended_cv)}" if r.recommended_cv else "")
+            + (f"<br><b>PATH:</b> {esc(r.recommended_cv_path)}" if r.recommended_cv_path else "")
             + (f"<br><b>Note:</b> {esc(r.reason)}" if r.reason else "")
             + "</p>"
         )
@@ -114,9 +124,14 @@ def render_prep_html(doc_title: str, results: list[JobPrepResult]) -> str:
         chunks.append("<h2>Skipped (No Screening Questions)</h2><ul>")
         for r in skipped:
             url_html = f"<a href='{esc(r.url)}'>{esc(r.url)}</a>" if is_valid_https_url(r.url) else esc(r.url)
+            cv_suffix = ""
+            if r.recommended_cv:
+                cv_suffix += f"<br><b>Best-Fit CV:</b> {esc(r.recommended_cv)}"
+            if r.recommended_cv_path:
+                cv_suffix += f"<br><b>PATH:</b> {esc(r.recommended_cv_path)}"
             chunks.append(
                 f"<li>{esc(r.company)} - {esc(r.title)} "
-                f"({url_html})</li>"
+                f"({url_html}){cv_suffix}</li>"
             )
         chunks.append("</ul>")
 

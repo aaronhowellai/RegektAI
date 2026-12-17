@@ -43,6 +43,9 @@ class ScreeningAnswer(BaseModel):
     notes: str = ""
 
 
+DEFAULT_CV_SUITE_DIR = "/Users/aaronhowell/Documents/Resume/application/core/17-dec"
+
+
 class JobPrepResult(BaseModel):
     company: str
     title: str
@@ -54,11 +57,71 @@ class JobPrepResult(BaseModel):
     outreach_subject: str = ""
     outreach_body: str = ""
     qa_answers: list[ScreeningAnswer] = Field(default_factory=list)
+    recommended_cv: str = ""
+    recommended_cv_path: str = ""
 
     @field_validator("url")
     @classmethod
     def _check_url(cls, value: str) -> str:
         return validate_https_url(value)
+
+
+def recommend_best_cv(
+    *,
+    title: str,
+    company: str = "",
+    jd_text: str = "",
+    drafted_text: str = "",
+    cv_suite_dir: str | None = None,
+) -> tuple[str, str]:
+    """Deterministically select the optimal 17-dec CV profile, variation, and local PDF path."""
+    base_dir = (
+        cv_suite_dir
+        if cv_suite_dir is not None
+        else os.getenv("REGEKTAI_CV_SUITE_DIR", DEFAULT_CV_SUITE_DIR)
+    ).rstrip("/")
+
+    t_low = (title or "").lower()
+    ctx_low = f"{title} {company} {jd_text} {drafted_text}".lower()
+
+    # 1. Select optimal role profile from title (with JD fallback)
+    if re.search(r"\b(forward[\s-]*deployed|fde|solutions?\s+engineer|deployment\s+engineer|field\s+engineer|customer\s+engineer)\b", t_low):
+        profile = "Forward-Deployed-Engineer"
+    elif re.search(r"\b(front[\s-]*end|frontend|ui\s+engineer|design\s+engineer|react\s+engineer)\b", t_low):
+        profile = "Frontend-Design-Engineer"
+    elif re.search(r"\b(product\s+engineer|ai\s+product)\b", t_low):
+        profile = "AI-Product-Engineer"
+    elif re.search(r"\b(ai|artificial\s+intelligence|genai|llm|agentic|machine\s+learning|ml|applied\s+ai|automation)\b", t_low):
+        profile = "AI-Engineer"
+    elif re.search(r"\b(back[\s-]*end|backend|integration\s+engineer|api\s+engineer|data\s+engineer)\b", t_low) and "full" not in t_low:
+        profile = "Backend-Integration-Engineer"
+    elif re.search(r"\b(full[\s-]*stack|fullstack|platform\s+experience)\b", t_low):
+        profile = "Full-Stack-Engineer"
+    else:
+        profile = "Software-Engineer"
+
+    # 2. Select optimal 17-dec variation based on JD + drafted answer alignment
+    if (
+        profile == "Frontend-Design-Engineer"
+        or "mazago" in drafted_text.lower()
+        or re.search(r"\b(platform\s+experience|design\s+system|electron|playwright|desktop\s+ui)\b", ctx_low)
+    ):
+        variation = "trimmed-gds-experience"
+        why = "keeps Mazago React/TypeScript/Playwright craft while trimming lower-impact GDS bullets"
+    elif (
+        profile == "Forward-Deployed-Engineer"
+        or re.search(r"\b(outbound\s+pilot|instantly\s+ai|growth|gtm|sales\s+ops|client[\s-]*facing\s+event|enterprise\s+consult)\b", ctx_low)
+    ):
+        variation = "removed-mazago-project"
+        why = "keeps all 5 GDS enterprise/growth/client bullets while removing Mazago"
+    else:
+        variation = "trimmed-gds-and-removed-mazago"
+        why = "cleanest 1-page high-signal AI & engineering layout"
+
+    filename = f"Aaron-Howell-{profile}-CV.pdf"
+    label = f"{profile} ({variation}) - {why}"
+    full_path = f"{base_dir}/{variation}/{filename}"
+    return label, full_path
 
 
 class _LLMPrepPayload(BaseModel):
@@ -166,6 +229,11 @@ def draft_job_prep_offline(
     extracted: ExtractedForm,
 ) -> JobPrepResult:
     """Deterministic zero-LLM fallback for offline mode, dry-runs, and unit tests."""
+    cv_label, cv_path = recommend_best_cv(
+        title=title,
+        company=company,
+        jd_text=extracted.raw_context,
+    )
     if extracted.status in ("blocked", "error"):
         return JobPrepResult(
             company=company,
@@ -174,6 +242,8 @@ def draft_job_prep_offline(
             platform=extracted.platform,
             action="MANUAL_PREP_REQUIRED",
             reason=extracted.note or "Posting is blocked, auth-gated, closed, or could not be fetched.",
+            recommended_cv=cv_label,
+            recommended_cv_path=cv_path,
         )
 
     if extracted.status == "non_standard":
@@ -194,6 +264,8 @@ def draft_job_prep_offline(
             outreach_target=target,
             outreach_subject=f"Application: {title}",
             outreach_body=body,
+            recommended_cv=cv_label,
+            recommended_cv_path=cv_path,
         )
 
     screening = extracted.screening_fields
@@ -205,6 +277,8 @@ def draft_job_prep_offline(
             platform=extracted.platform,
             action="SKIP_NO_SCREENING_QS",
             reason="Only standard boilerplate application fields detected.",
+            recommended_cv=cv_label,
+            recommended_cv_path=cv_path,
         )
 
     answers = [
@@ -223,6 +297,8 @@ def draft_job_prep_offline(
         action="DRAFT_SCREENING_QA",
         reason=f"Extracted {len(screening)} non-boilerplate screening question(s).",
         qa_answers=answers,
+        recommended_cv=cv_label,
+        recommended_cv_path=cv_path,
     )
 
 
@@ -349,6 +425,19 @@ def generate_job_prep(
     else:
         safe_target = raw_target if (raw_target and raw_target in allowed_targets) else ""
 
+    drafted_blob = " ".join(
+        [
+            payload.outreach_body,
+            *(qa.answer for qa in payload.qa_answers),
+        ]
+    )
+    cv_label, cv_path = recommend_best_cv(
+        title=title,
+        company=company,
+        jd_text=extracted.raw_context,
+        drafted_text=drafted_blob,
+    )
+
     return JobPrepResult(
         company=company,
         title=title,
@@ -360,4 +449,6 @@ def generate_job_prep(
         outreach_subject=sanitize_untrusted_text(payload.outreach_subject).strip(),
         outreach_body=sanitize_untrusted_text(payload.outreach_body).strip(),
         qa_answers=payload.qa_answers,
+        recommended_cv=cv_label,
+        recommended_cv_path=cv_path,
     )
