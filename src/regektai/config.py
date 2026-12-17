@@ -145,6 +145,7 @@ class StreamingConfig(BaseModel):
     whatsapp_enabled: bool = True
     whatsapp_include_links: bool = True
     whatsapp_provider: Literal["meta_cloud", "callmebot"] = "meta_cloud"
+    send_empty_on_intraday: bool = False
 
 
 class RegektConfig(BaseModel):

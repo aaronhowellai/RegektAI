@@ -1070,7 +1070,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         ):
             RunLogger(args.log_path).append_many(partition.log_entries)
 
-        if not partition.matches and not cfg.filtering.send_if_empty:
+        send_empty_allowed = (
+            cfg.streaming.send_empty_on_intraday
+            if args.slot == "intraday"
+            else cfg.filtering.send_if_empty
+        )
+        if not partition.matches and not send_empty_allowed:
             persist_timer = StageTimer()
             if args.send_live and not args.dry_run:
                 store.record_seen_jobs_batch(
@@ -1079,7 +1084,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                 store.record_crawl_run_at(_utc_now())
                 _sync_board_health_if_firestore(store, crawl_res.board_outcomes, run_id=run_id)
             persist_ms = persist_timer.elapsed_ms()
-            print("[NO EMAIL] 0 matches and send_if_empty=false.")
+            reason_label = "intraday empty-mute" if args.slot == "intraday" else "send_if_empty=false"
+            print(f"[NO EMAIL] 0 matches and {reason_label}.")
             _complete(
                 "Zero jobs crawled across configured boards" if zero_crawl_anomaly else "Pipeline run summary (0 matches)",
                 severity="ERROR" if zero_crawl_anomaly else "INFO",

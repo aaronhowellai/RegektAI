@@ -188,3 +188,53 @@ def test_meta_whatsapp_template_fallback_to_text(monkeypatch) -> None:
     assert len(calls) == 2
     assert calls[0]["type"] == "template"
     assert calls[1]["type"] == "text"
+
+
+def test_intraday_slot_mutes_empty_digest_even_when_send_if_empty_true(tmp_path, monkeypatch) -> None:
+    import argparse
+    from regektai import cli
+    from regektai.config import RegektConfig, save_config
+
+    cfg = RegektConfig()
+    cfg.filtering.send_if_empty = True
+    cfg.streaming.send_empty_on_intraday = False
+    cfg.storage.backend = "sqlite"
+    cfg.storage.sqlite_path = str(tmp_path / "state.db")
+    cfg_path = tmp_path / "cfg.yaml"
+    save_config(cfg, cfg_path)
+
+    sent_emails: list = []
+    monkeypatch.setattr(cli.GmailClient, "send_digest", lambda self, **kw: sent_emails.append(kw) or "msg_1")
+
+    args = argparse.Namespace(
+        config=str(cfg_path),
+        slot="intraday",
+        dry_run=False,
+        offline=True,
+        provider="offline",
+        model=None,
+        reasoning_effort=None,
+        no_agent_audit=True,
+        live_crawl=False,
+        boards="config/boards.yaml",
+        profile=None,
+        log_run=False,
+        log_path=str(tmp_path / "runs.jsonl"),
+        empty=True,
+        force=True,
+        send_test=False,
+        send_live=True,
+        with_prep=False,
+        create_prep_doc=False,
+        prep_preview_out=str(tmp_path / "prep.md"),
+        preview_out=str(tmp_path / "preview.html"),
+    )
+    rc = cli.cmd_run(args)
+    assert rc == 0
+    assert sent_emails == []
+
+    # Scheduled morning slot with send_if_empty=True still sends the empty heartbeat email
+    args.slot = "morning"
+    rc_morning = cli.cmd_run(args)
+    assert rc_morning == 0
+    assert len(sent_emails) == 1
