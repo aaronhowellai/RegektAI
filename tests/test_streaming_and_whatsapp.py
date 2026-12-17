@@ -121,10 +121,24 @@ def test_ats_badge_in_email_and_whatsapp() -> None:
     )
     assert "&middot; Lever" not in d_off.html_body
 
-    # WhatsApp flash alert formatting with links + ATS + Prep Doc
+    # Default compact inbox ping mode (link-free count + prompt to check Gmail)
+    wa_compact = format_whatsapp_flash_alert(
+        [item],
+        cfg=StreamingConfig(),
+        prep_doc_url="https://docs.google.com/document/d/abc/edit",
+        now_utc=now,
+    )
+    assert "1 new role just landed in your Gmail inbox." in wa_compact
+    assert "http" not in wa_compact
+
+    # Detailed WhatsApp flash alert formatting when compact mode is disabled
     wa_msg = format_whatsapp_flash_alert(
         [item],
-        cfg=StreamingConfig(include_ats_badge=True, whatsapp_include_links=True),
+        cfg=StreamingConfig(
+            include_ats_badge=True,
+            whatsapp_include_links=True,
+            whatsapp_compact_inbox_ping=False,
+        ),
         prep_doc_url="https://docs.google.com/document/d/abc/edit",
         now_utc=now,
     )

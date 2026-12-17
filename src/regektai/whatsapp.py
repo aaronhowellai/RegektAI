@@ -29,6 +29,12 @@ def format_whatsapp_flash_alert(
     ref_now = now_utc or datetime.now(timezone.utc)
     n = len(matches)
     role_word = "role" if n == 1 else "roles"
+    if cfg.whatsapp_compact_inbox_ping:
+        return (
+            f"{n} new {role_word} just landed in your Gmail inbox. "
+            "Check your inbox to review and apply."
+        )
+
     lines = [f"*RegektAI Flash* ({n} new {role_word})", ""]
 
     for item in matches:

@@ -143,7 +143,8 @@ class StreamingConfig(BaseModel):
     tier4_normal_enabled: bool = True
     include_ats_badge: bool = True
     whatsapp_enabled: bool = True
-    whatsapp_include_links: bool = True
+    whatsapp_include_links: bool = False
+    whatsapp_compact_inbox_ping: bool = True
     whatsapp_provider: Literal["meta_cloud", "callmebot"] = "meta_cloud"
     send_empty_on_intraday: bool = False
 
