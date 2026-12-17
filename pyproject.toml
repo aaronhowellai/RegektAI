@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "regektai"
 version = "0.3.0"
-description = "Autonomous ATS rubric scorer, LLM false-KO verifier, fail-safe Gmail triage, and Apple-style digest mailer."
+description = "Autonomous 4,870-source / 24-connector ATS job intelligence platform with rubric scoring, LLM false-KO verification, 4-tier freshness streaming, Meta WhatsApp Cloud API webhook controls, and Apple-style digests."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

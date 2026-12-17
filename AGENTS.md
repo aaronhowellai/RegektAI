@@ -25,8 +25,8 @@ Read **only** the documents required for the current prompt. Do not preload the 
 
 ## Key Paths
 
-- `src/regektai/` — Python 3.14 pipeline (`crawler.py`, `scorer.py`, `verifier.py`, `dashboard_api.py`, `cli.py`)
-- `config/` — `boards.yaml` (519 verified sources across 19 connectors), `regektai.example.yaml`, `candidate_profile.example.yaml`
+- `src/regektai/` — Python 3.14 pipeline (`crawler.py`, `scorer.py`, `verifier.py`, `streaming.py`, `whatsapp.py`, `whatsapp_webhook.py`, `dashboard_api.py`, `cli.py`)
+- `config/` — `boards.yaml` (4,870 verified sources across 24 connectors), `regektai.example.yaml`, `candidate_profile.example.yaml`
 - `dashboard/` — React + Vite + TypeScript (strict) telemetry dashboard
 - `docs/` — ADLC specs, `DESIGN.md`, `STATUS.md`, and `adr/`
 - `scripts/` & `notebooks/` — OpenRouter Pareto benchmark runner and Plotly analysis
