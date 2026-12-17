@@ -548,8 +548,9 @@ def _maybe_send_whatsapp_flash(
     ]
     if not flash_matches:
         return {"sent": False, "reason": "no_flash_24h_matches"}
+    target_matches = matches if scfg.whatsapp_compact_inbox_ping else flash_matches
     msg = format_whatsapp_flash_alert(
-        flash_matches,
+        target_matches,
         cfg=scfg,
         prep_doc_url=prep_doc_url,
         now_utc=now_utc,
