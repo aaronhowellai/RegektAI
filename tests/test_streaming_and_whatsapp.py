@@ -128,8 +128,15 @@ def test_ats_badge_in_email_and_whatsapp() -> None:
         prep_doc_url="https://docs.google.com/document/d/abc/edit",
         now_utc=now,
     )
-    assert "1 new role just landed in your Gmail inbox." in wa_compact
+    assert wa_compact == "Hi Aaron,\n\n*1 new role* just landed in your Gmail inbox. Check it to review and apply."
     assert "http" not in wa_compact
+
+    p_compact_tmpl = build_meta_whatsapp_payload(
+        recipient_phone="+44 7867 868863",
+        message=wa_compact,
+        template_name="regektai_inbox_alert",
+    )
+    assert p_compact_tmpl["template"]["components"][0]["parameters"][0]["text"] == "1 new role"
 
     # Detailed WhatsApp flash alert formatting when compact mode is disabled
     wa_msg = format_whatsapp_flash_alert(

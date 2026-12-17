@@ -31,8 +31,9 @@ def format_whatsapp_flash_alert(
     role_word = "role" if n == 1 else "roles"
     if cfg.whatsapp_compact_inbox_ping:
         return (
-            f"{n} new {role_word} just landed in your Gmail inbox. "
-            "Check your inbox to review and apply."
+            f"Hi Aaron,\n\n"
+            f"*{n} new {role_word}* just landed in your Gmail inbox. "
+            "Check it to review and apply."
         )
 
     lines = [f"*RegektAI Flash* ({n} new {role_word})", ""]
@@ -69,15 +70,24 @@ def build_meta_whatsapp_payload(
     """Build an official Meta WhatsApp Cloud API JSON payload (template for 24/7 initiation, or text)."""
     clean_to = recipient_phone.lstrip("+").replace(" ", "").strip()
     if template_name.strip():
-        # Meta template parameters cannot contain raw newlines >4 or tabs; keep compact single-block summary
-        compact = " | ".join(line.strip() for line in message.splitlines() if line.strip())[:1000]
+        tmpl_clean = template_name.strip()
+        # For compact inbox templates (regektai_inbox_alert / regektai_inbox_ping), extract just "{n} new role(s)"
+        # so the template wrapper does not duplicate "Hi Aaron, ...".
+        if tmpl_clean in ("regektai_inbox_alert", "regektai_inbox_ping"):
+            import re
+
+            m = re.search(r"\*?(\d+\s+new\s+roles?)\*?", message, re.IGNORECASE)
+            compact = m.group(1) if m else " ".join(line.strip() for line in message.splitlines() if line.strip())[:100]
+        else:
+            # Meta template parameters cannot contain raw newlines >4 or tabs; keep compact single-block summary
+            compact = " | ".join(line.strip() for line in message.splitlines() if line.strip())[:1000]
         return {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
             "to": clean_to,
             "type": "template",
             "template": {
-                "name": template_name.strip(),
+                "name": tmpl_clean,
                 "language": {"code": template_lang},
                 "components": [
                     {
