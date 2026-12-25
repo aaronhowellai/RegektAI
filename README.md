@@ -37,7 +37,7 @@ Real digest delivered directly to inbox from `regektai-job` in `europe-west2`, p
 
 | Top of Digest (Gmail Dark Mode) | Matched Roles & Dark Footer | Live Meta WhatsApp Cloud API Flash Ping |
 |---|---|---|
-| <img src="docs/screenshots/email_digest_mobile_top.jpg" alt="RegektAI live production email digest top in mobile Gmail Dark Mode" width="260" /> | <img src="docs/screenshots/email_digest_mobile_bottom.jpg" alt="RegektAI live production email digest bottom in mobile Gmail Dark Mode" width="260" /> | <img src="docs/screenshots/whatsapp_flash_mobile.png" alt="RegektAI live Meta WhatsApp Cloud API Flash alert paired with Gmail notification" width="260" /> |
+| <img src="docs/screenshots/email_digest_mobile_top.jpg" alt="RegektAI live production email digest top in mobile Gmail Dark Mode" width="260" /> | <img src="docs/screenshots/email_digest_mobile_bottom.jpg" alt="RegektAI live production email digest bottom in mobile Gmail Dark Mode" width="260" /> | <img src="docs/screenshots/whatsapp_flash_mobile.jpg" alt="RegektAI live Meta WhatsApp Cloud API Flash alert paired with Gmail notification" width="260" /> |
 
 ## Architecture, Evals & Model Benchmarking
 
