@@ -29,13 +29,15 @@ Side-by-side breakdown of Stage 2 LLM false-positive rescues (OR-list languages,
 - **Live FX & Cost Transparency:** Real-time `USD -> GBP` conversion via `frankfurter.app` (cached 6h with `REGEKTAI_FX_USD_GBP` override) and instant GBP/USD currency switcher in the top bar.
 - **Progressive Disclosure:** Clean single-page scroll (`Overview`, `Sources`, `Evaluation`) with expandable company chips (`View companies` / `Hide companies`) and tabbed scoring/benchmark views to keep dense telemetry scannable.
 
-## Live Production Email Digest (Mobile Gmail Dark Mode)
+## Live Production Email Digest & Meta WhatsApp Cloud API Alerts
 
-Real digest delivered directly to inbox from `regektai-job` in `europe-west2` after screening live UK ATS boards down to high-signal, CV-verified matches:
+Real digest delivered directly to inbox from `regektai-job` in `europe-west2`, paired with a live `<24h` Flash push alert via the **Official Meta WhatsApp Cloud API**:
 
-| Top of Digest (Subject, Intro & Lead Roles) | Matched Roles & Responsive Dark Footer |
-|---|---|
-| <img src="docs/screenshots/email_digest_mobile_top.jpg" alt="RegektAI live production email digest top in mobile Gmail Dark Mode" width="320" /> | <img src="docs/screenshots/email_digest_mobile_bottom.jpg" alt="RegektAI live production email digest bottom in mobile Gmail Dark Mode" width="320" /> |
+- **WhatsApp Cloud API Message Design:** Intentionally designed as a **link-free, compact bold inbox ping** (`*x new role(s)* just landed in your Gmail inbox. Check it to review and apply.`) using a Meta-approved Utility template (`regektai_inbox_alert`) with automatic free-form text fallback inside the 24h customer-service window. Keeping URLs out of WhatsApp eliminates Meta marketing reclassification risk and preserves fast mobile scan-and-triage while Gmail carries the full Apple-style HTML digest, apply links, and Stage 3 prep doc. Interactive `STOP`, `START`, `SLEEP`, and `SLEEP <hours>` replies route to the scale-to-zero `regektai-whatsapp-webhook` Cloud Run service and persist state in Firestore (`regektai_meta/whatsapp_prefs`).
+
+| Top of Digest (Gmail Dark Mode) | Matched Roles & Dark Footer | Live Meta WhatsApp Cloud API Flash Ping |
+|---|---|---|
+| <img src="docs/screenshots/email_digest_mobile_top.jpg" alt="RegektAI live production email digest top in mobile Gmail Dark Mode" width="260" /> | <img src="docs/screenshots/email_digest_mobile_bottom.jpg" alt="RegektAI live production email digest bottom in mobile Gmail Dark Mode" width="260" /> | <img src="docs/screenshots/whatsapp_flash_mobile.png" alt="RegektAI live Meta WhatsApp Cloud API Flash alert paired with Gmail notification" width="260" /> |
 
 ## Architecture, Evals & Model Benchmarking
 
