@@ -15,9 +15,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+import yaml
 
 from regektai.config import RegektConfig, load_config
 from regektai.crawler import BoardTarget, load_board_registry
@@ -43,6 +46,12 @@ _FX_CACHE: dict[str, Any] = {"rate": None, "fetched_at": 0.0, "source": "fallbac
 _FX_TTL_SECONDS = 6 * 3600
 _FIRESTORE_CACHE: dict[str, Any] = {"records": None, "fetched_at": 0.0, "source": ""}
 _FIRESTORE_TTL_SECONDS = 60.0
+_SCHEDULER_CACHE: dict[str, Any] = {"summary": None, "fetched_at": 0.0}
+_SCHEDULER_TTL_SECONDS = 300.0
+_TELEMETRY_CACHE: dict[str, Any] = {"cost_per_100_usd": None, "fetched_at": 0.0}
+_TELEMETRY_TTL_SECONDS = 60.0
+_METRICS_CACHE: dict[str, Any] = {"response": None, "fetched_at": 0.0}
+_METRICS_TTL_SECONDS = 120.0
 
 
 class VerticalMetric(BaseModel):
@@ -203,7 +212,11 @@ def _load_firestore_records(
         from google.cloud import firestore  # type: ignore[import-untyped]
 
         client = firestore.Client(project=project or None)
-        docs = list(client.collection("regektai_seen_jobs").stream())
+        docs = list(
+            client.collection("regektai_seen_jobs")
+            .select(["company", "vertical", "adjusted_score", "verdict", "sent_in_email", "url"])
+            .stream()
+        )
         if not docs:
             return None
         threshold = float(cfg.filtering.min_score_threshold)
@@ -304,8 +317,116 @@ def _load_run_records(
     return [], "board_registry_only"
 
 
+def _load_policy_rules_from_prompt(root: Path) -> tuple[list[PolicyRuleItem], list[PolicyRuleItem]]:
+    """Load FP rescue & Hard KO rule metadata from the versioned verifier prompt YAML (single source of truth)."""
+    prompt_path = Path(__file__).resolve().parent / "prompts" / "verifier_v1.yaml"
+    if not prompt_path.exists():
+        prompt_path = root / "src" / "regektai" / "prompts" / "verifier_v1.yaml"
+    raw = yaml.safe_load(prompt_path.read_text(encoding="utf-8")) if prompt_path.exists() else {}
+    fp_items: list[PolicyRuleItem] = []
+    for entry in raw.get("fp_rescue_rules") or []:
+        fp_items.append(
+            PolicyRuleItem(
+                title=str(entry.get("title", "")),
+                detail=str(entry.get("detail", "")),
+                badge=str(entry.get("badge", "Rescued")),
+            )
+        )
+    ko_items: list[PolicyRuleItem] = []
+    for entry in raw.get("hard_ko_rules") or []:
+        pkeys = entry.get("penalty_keys") or []
+        if pkeys:
+            vals = [int(KO_PENALTIES[k]) for k in pkeys if k in KO_PENALTIES]
+            if len(vals) >= 2:
+                badge = f"-{min(vals)} to -{max(vals)} pts · <= 40"
+            elif len(vals) == 1:
+                badge = f"-{vals[0]} pts · <= 40"
+            else:
+                badge = "Hard cap <= 40"
+        else:
+            badge = str(entry.get("badge", "Hard cap <= 40"))
+        ko_items.append(
+            PolicyRuleItem(
+                title=str(entry.get("title", "")),
+                detail=str(entry.get("detail", "")),
+                badge=badge,
+            )
+        )
+    return fp_items, ko_items
+
+
+def _load_live_telemetry_cost_usd(cfg: RegektConfig) -> float | None:
+    """Optional live rolling cost/100 jobs from Firestore regektai_meta/run_telemetry (60s cache)."""
+    if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("REGEKTAI_DASHBOARD_OFFLINE", "").strip() == "1":
+        return None
+    now = time.monotonic()
+    if _TELEMETRY_CACHE["fetched_at"] and (now - float(_TELEMETRY_CACHE["fetched_at"])) < _TELEMETRY_TTL_SECONDS:
+        return _TELEMETRY_CACHE["cost_per_100_usd"]
+    try:
+        from google.cloud import firestore  # type: ignore[import-untyped]
+
+        project = (
+            os.getenv("REGEKTAI_GCP_PROJECT", "").strip()
+            or os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+            or os.getenv("GCP_PROJECT", "").strip()
+            or None
+        )
+        snap = firestore.Client(project=project).collection("regektai_meta").document("run_telemetry").get()
+        if snap.exists:
+            data = snap.to_dict() or {}
+            val = data.get("rolling_cost_per_100_usd")
+            if val is not None and float(val) > 0:
+                _TELEMETRY_CACHE.update({"cost_per_100_usd": float(val), "fetched_at": now})
+                return float(val)
+    except Exception:
+        pass
+    _TELEMETRY_CACHE.update({"cost_per_100_usd": None, "fetched_at": now})
+    return None
+
+
+def _load_live_scheduler_summary(cfg: RegektConfig) -> str | None:
+    """Read live GCP Cloud Scheduler crons for regektai-* jobs (5m cache, offline-safe)."""
+    if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("REGEKTAI_DASHBOARD_OFFLINE", "").strip() == "1":
+        return None
+    now = time.monotonic()
+    if _SCHEDULER_CACHE["summary"] is not None and (now - float(_SCHEDULER_CACHE["fetched_at"])) < _SCHEDULER_TTL_SECONDS:
+        return str(_SCHEDULER_CACHE["summary"])
+    project = (
+        os.getenv("REGEKTAI_GCP_PROJECT", "").strip()
+        or os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+        or os.getenv("GCP_PROJECT", "").strip()
+    )
+    if not project:
+        return None
+    region = os.getenv("REGEKTAI_GCP_REGION", "europe-west2").strip() or "europe-west2"
+    try:
+        import google.auth  # type: ignore[import-untyped]
+        from google.auth.transport.requests import Request as AuthRequest  # type: ignore[import-untyped]
+
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        creds.refresh(AuthRequest())
+        url = f"https://cloudscheduler.googleapis.com/v1/projects/{project}/locations/{region}/jobs"
+        with HttpTransport(max_retries=1) as client:
+            payload = client.get_json(url, headers={"Authorization": f"Bearer {creds.token}"}, timeout=4.0)
+        parts = []
+        for j in payload.get("jobs", []) or []:
+            name = str(j.get("name", "")).rsplit("/", 1)[-1]
+            if name.startswith("regektai-") and str(j.get("state", "")) == "ENABLED":
+                parts.append(f"{name.removeprefix('regektai-')}: {j.get('schedule', '')}")
+        if parts:
+            summary = " | ".join(sorted(parts)) + f" ({cfg.timezone})"
+            _SCHEDULER_CACHE.update({"summary": summary, "fetched_at": now})
+            return summary
+    except Exception:
+        pass
+    _SCHEDULER_CACHE.update({"summary": "", "fetched_at": now})
+    return None
+
+
 def _load_benchmark_rows(root: Path, cfg: RegektConfig) -> list[ModelEvalRow]:
     summary_path = root / "output" / "benchmarks" / "latest_summary.json"
+    if not summary_path.exists():
+        summary_path = root / "config" / "benchmarks_latest_summary.json"
     if not summary_path.exists():
         return []
     raw = json.loads(summary_path.read_text(encoding="utf-8"))
@@ -359,7 +480,8 @@ def build_dashboard_metrics(root: Path | None = None) -> DashboardMetricsRespons
     backup_label = f"{backup_short}:{cfg.llm_verifier.backup_reasoning_effort}"
 
     eval_by_label = {m.model_label: m for m in model_evals}
-    lead_cost_usd = eval_by_label[lead_label].cost_per_100_usd if lead_label in eval_by_label else 0.0
+    live_cost = _load_live_telemetry_cost_usd(cfg)
+    lead_cost_usd = live_cost if live_cost is not None else (eval_by_label[lead_label].cost_per_100_usd if lead_label in eval_by_label else 0.0)
     backup_cost_usd = eval_by_label[backup_label].cost_per_100_usd if backup_label in eval_by_label else 0.0
 
     # Vertical breakdown
@@ -430,7 +552,8 @@ def build_dashboard_metrics(root: Path | None = None) -> DashboardMetricsRespons
 
     days = ", ".join(cfg.schedule.active_days)
     times = ", ".join(cfg.schedule.run_times_uk)
-    schedule_summary = f"{days} at {times} {cfg.timezone}"
+    schedule_summary = _load_live_scheduler_summary(cfg) or f"{days} at {times} {cfg.timezone}"
+    fp_rules, ko_policy_rules = _load_policy_rules_from_prompt(repo_root)
 
     return DashboardMetricsResponse(
         generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
@@ -456,60 +579,8 @@ def build_dashboard_metrics(root: Path | None = None) -> DashboardMetricsRespons
         connectors=connector_rows,
         rubric_weights=rubric_rows,
         ko_penalties=ko_rows,
-        fp_rescue_rules=[
-            PolicyRuleItem(
-                title="OR-list languages",
-                detail="Accepts any listed language (e.g. Python, Go, or TypeScript)",
-                badge="Rescued",
-            ),
-            PolicyRuleItem(
-                title="Optional or desirable gates",
-                detail="YoE or degree listed strictly under Nice to Have / Bonus",
-                badge="Rescued",
-            ),
-            PolicyRuleItem(
-                title="CS fundamentals",
-                detail="Asks for data structures / HTTP fundamentals without a CS degree",
-                badge="Rescued",
-            ),
-            PolicyRuleItem(
-                title="Sponsored clearance",
-                detail="Clearance eligibility only; employer sponsors from scratch",
-                badge="Rescued",
-            ),
-            PolicyRuleItem(
-                title="Non-candidate tenure",
-                detail="Years mentioned refer to company age or leadership background",
-                badge="Rescued",
-            ),
-        ],
-        hard_ko_rules=[
-            PolicyRuleItem(
-                title="Seniority / YoE ceiling",
-                detail="Requires > max YoE or Staff/Lead/Principal scope",
-                badge=f"-{int(KO_PENALTIES['Seniority/YoE'])} to -{int(KO_PENALTIES['Seniority/YoE (Title + JD)'])} pts · <= 40",
-            ),
-            PolicyRuleItem(
-                title="Mandatory STEM / PhD degree",
-                detail="Requires CS/STEM degree, PhD, or Oxbridge/Russell Group gate",
-                badge=f"-{int(KO_PENALTIES['CS/STEM Degree'])} pts · <= 40",
-            ),
-            PolicyRuleItem(
-                title="Active SC/DV clearance",
-                detail="Pre-existing UK security clearance required on day one",
-                badge=f"-{int(KO_PENALTIES['Security Clearance'])} pts · <= 40",
-            ),
-            PolicyRuleItem(
-                title="Non-target location",
-                detail="US-only, non-UK country-only remote, or non-target UK on-site city",
-                badge=f"-{int(KO_PENALTIES['Non-Target Location'])} pts · <= 40",
-            ),
-            PolicyRuleItem(
-                title="Paid training / fee bond",
-                detail="Upfront tuition or placement exit-fee scheme (not direct hire)",
-                badge="Hard cap <= 40",
-            ),
-        ],
+        fp_rescue_rules=fp_rules,
+        hard_ko_rules=ko_policy_rules,
         model_evals=model_evals,
     )
 
@@ -526,10 +597,50 @@ app.add_middleware(
 @app.get("/api/metrics", response_model=DashboardMetricsResponse, operation_id="getDashboardMetrics")
 def get_dashboard_metrics() -> DashboardMetricsResponse:
     """Return dynamic RegektAI telemetry, vertical/source distribution, rubric weights, and model evals."""
-    return build_dashboard_metrics()
+    now = time.monotonic()
+    if (
+        not os.getenv("PYTEST_CURRENT_TEST")
+        and _METRICS_CACHE["response"] is not None
+        and (now - float(_METRICS_CACHE["fetched_at"])) < _METRICS_TTL_SECONDS
+    ):
+        return _METRICS_CACHE["response"]
+    resp = build_dashboard_metrics()
+    _METRICS_CACHE.update({"response": resp, "fetched_at": now})
+    return resp
 
 
 @app.get("/api/health", operation_id="getHealth")
 def get_health() -> dict[str, str]:
     """Return service health status."""
     return {"status": "ok"}
+
+
+@app.get("/api/badge/{metric}", operation_id="getBadge")
+def get_badge(metric: str) -> dict[str, Any]:
+    """Return Shields.io dynamic endpoint JSON for live README badges."""
+    m = get_dashboard_metrics()
+    if metric == "sources":
+        return {"schemaVersion": 1, "label": "sources", "message": f"{m.total_boards:,} ({m.total_connectors} connectors)", "color": "0070c9", "cacheSeconds": 3600}
+    if metric == "screened":
+        return {"schemaVersion": 1, "label": "screened", "message": f"{m.total_returned_jds} / {m.total_screened_jds:,} ({m.pass_rate_pct}%)", "color": "2ea44f", "cacheSeconds": 3600}
+    if metric == "avg_score":
+        return {"schemaVersion": 1, "label": "avg score", "message": f"{m.avg_returned_score or 0}/100", "color": "2ea44f", "cacheSeconds": 3600}
+    if metric == "cost":
+        gbp = m.lead_cost_per_100_usd * m.fx_usd_to_gbp
+        return {"schemaVersion": 1, "label": "cost / 100 jobs", "message": f"£{gbp:.3f}", "color": "0070c9", "cacheSeconds": 3600}
+    raise HTTPException(status_code=404, detail="Unknown badge metric")
+
+
+_DASHBOARD_DIST = Path(__file__).resolve().parents[2] / "dashboard" / "dist"
+if not _DASHBOARD_DIST.exists():
+    _DASHBOARD_DIST = Path.cwd() / "dashboard" / "dist"
+if (_DASHBOARD_DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(_DASHBOARD_DIST / "assets")), name="dashboard-assets")
+
+
+@app.get("/", include_in_schema=False)
+def serve_spa_root() -> FileResponse:
+    index = _DASHBOARD_DIST / "index.html"
+    if not index.exists():
+        raise HTTPException(status_code=404, detail="Dashboard bundle not built")
+    return FileResponse(str(index))

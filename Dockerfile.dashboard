@@ -1,0 +1,33 @@
+# Stage 1: Build read-only React 19 + TypeScript telemetry dashboard
+FROM node:22-slim AS frontend-build
+WORKDIR /app/dashboard
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci
+COPY dashboard/ ./
+RUN npm run build
+
+# Stage 2: Lightweight Python 3.14 FastAPI runtime (strictly read-only, zero PII)
+FROM python:3.14-slim
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src
+
+RUN pip install --no-cache-dir \
+    fastapi>=0.115.0 \
+    uvicorn>=0.32.0 \
+    pydantic>=2.10.0 \
+    pyyaml>=6.0.2 \
+    httpx>=0.28.0 \
+    google-cloud-firestore>=2.19.0 \
+    google-auth>=2.35.0
+
+COPY src/regektai/ ./src/regektai/
+COPY config/boards.yaml ./config/boards.yaml
+COPY config/regektai.example.yaml ./config/regektai.example.yaml
+COPY config/benchmarks_latest_summary.json ./config/benchmarks_latest_summary.json
+COPY --from=frontend-build /app/dashboard/dist ./dashboard/dist
+
+EXPOSE 8080
+CMD ["sh", "-c", "uvicorn regektai.dashboard_api:app --host 0.0.0.0 --port ${PORT:-8080}"]
