@@ -41,6 +41,8 @@ VERTICAL_META: dict[str, dict[str, str]] = {
 
 _FX_CACHE: dict[str, Any] = {"rate": None, "fetched_at": 0.0, "source": "fallback"}
 _FX_TTL_SECONDS = 6 * 3600
+_FIRESTORE_CACHE: dict[str, Any] = {"records": None, "fetched_at": 0.0, "source": ""}
+_FIRESTORE_TTL_SECONDS = 60.0
 
 
 class VerticalMetric(BaseModel):
@@ -158,9 +160,91 @@ def _load_active_config(root: Path) -> RegektConfig:
     return RegektConfig()
 
 
-def _load_run_records(root: Path, boards: list[BoardTarget]) -> tuple[list[dict[str, Any]], str]:
-    """Load real evaluated job records from run logs or SQLite seen_jobs (never fabricates rows)."""
+def _infer_ats_from_url(url: str) -> str:
+    low = (url or "").lower()
+    for token, ats in (
+        ("ashbyhq.com", "ashby"),
+        ("greenhouse.io", "greenhouse"),
+        ("lever.co", "lever"),
+        ("workable.com", "workable"),
+        ("pinpointhq.com", "pinpoint"),
+        ("smartrecruiters.com", "smartrecruiters"),
+        ("teamtailor.com", "teamtailor"),
+        ("recruitee.com", "recruitee"),
+        ("personio.", "personio"),
+        ("rippling.com", "rippling"),
+        ("bamboohr.com", "bamboohr"),
+        ("myworkdayjobs.com", "workday"),
+        ("breezy.hr", "breezy"),
+        ("gem.com", "gem"),
+        ("polymer.co", "polymer"),
+    ):
+        if token in low:
+            return ats
+    return "other"
+
+
+def _load_firestore_records(
+    cfg: RegektConfig, company_to_board: dict[str, BoardTarget]
+) -> tuple[list[dict[str, Any]], str] | None:
+    """Load live production telemetry from Cloud Firestore regektai_seen_jobs (cached 60s)."""
+    if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("REGEKTAI_DASHBOARD_OFFLINE", "").strip() == "1":
+        return None
+    project = (
+        os.getenv("REGEKTAI_GCP_PROJECT", "").strip()
+        or os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+        or os.getenv("GCP_PROJECT", "").strip()
+        or (cfg.gcp_project if hasattr(cfg, "gcp_project") and cfg.gcp_project else "")
+    )
+    now = time.monotonic()
+    if _FIRESTORE_CACHE["records"] is not None and (now - float(_FIRESTORE_CACHE["fetched_at"])) < _FIRESTORE_TTL_SECONDS:
+        return list(_FIRESTORE_CACHE["records"]), str(_FIRESTORE_CACHE["source"])
+    try:
+        from google.cloud import firestore  # type: ignore[import-untyped]
+
+        client = firestore.Client(project=project or None)
+        docs = list(client.collection("regektai_seen_jobs").stream())
+        if not docs:
+            return None
+        threshold = float(cfg.filtering.min_score_threshold)
+        records: list[dict[str, Any]] = []
+        for snap in docs:
+            row = snap.to_dict() or {}
+            comp = str(row.get("company") or "")
+            board = company_to_board.get(comp.lower())
+            raw_v = str(row.get("vertical") or (board.vertical if board else "ai_startup"))
+            norm_v = "previous_job_parity" if raw_v == "gds_parity" else raw_v
+            score = float(row.get("adjusted_score") or row.get("score") or 0.0)
+            verdict = str(row.get("verdict") or "").upper()
+            returned = bool(row.get("sent_in_email")) or (verdict != "SKIP" and score >= threshold)
+            ats = board.ats if board else _infer_ats_from_url(str(row.get("url") or ""))
+            records.append(
+                {
+                    "company": comp,
+                    "vertical": norm_v,
+                    "ats": ats,
+                    "score": score,
+                    "returned": returned,
+                }
+            )
+        source_label = f"firestore (regektai_seen_jobs: {len(records)})"
+        _FIRESTORE_CACHE.update({"records": records, "fetched_at": now, "source": source_label})
+        return records, source_label
+    except Exception:
+        return None
+
+
+def _load_run_records(
+    root: Path, boards: list[BoardTarget], cfg: RegektConfig | None = None
+) -> tuple[list[dict[str, Any]], str]:
+    """Load real evaluated job records from Cloud Firestore, run logs, or SQLite (never fabricates rows)."""
     company_to_board = {b.company.lower(): b for b in boards}
+
+    # 0. Prefer live Cloud Firestore production telemetry when available (skipped in pytest/offline)
+    if cfg is not None:
+        fs_res = _load_firestore_records(cfg, company_to_board)
+        if fs_res is not None:
+            return fs_res
 
     # 1. Prefer structured JSONL run logs if present
     log_dir = root / "data" / "private" / "logs"
@@ -266,7 +350,7 @@ def build_dashboard_metrics(root: Path | None = None) -> DashboardMetricsRespons
     repo_root = root or Path.cwd()
     cfg = _load_active_config(repo_root)
     boards = load_board_registry(repo_root / "config" / "boards.yaml")
-    records, data_source = _load_run_records(repo_root, boards)
+    records, data_source = _load_run_records(repo_root, boards, cfg=cfg)
     model_evals = _load_benchmark_rows(repo_root, cfg)
     fx_rate, fx_source = get_usd_to_gbp_rate()
 
