@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
 <rect width="1920" height="1080" fill="#FFFFFF"/>
 <text x="960.0" y="78" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="52" font-weight="700" fill="#16181D">Dockerised RegektAI Pipeline on GCP</text>
-<text x="960.0" y="126" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" font-weight="400" fill="#555B66">Production Serverless Cloud Architecture (europe-west2) - ~£1.38/mo Net GCP &amp; LLM</text>
+<text x="960.0" y="126" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" font-weight="400" fill="#555B66">Production Serverless Cloud Architecture (UK/EU) - ~£1.38/mo Net GCP &amp; LLM</text>
 <text x="54" y="198" text-anchor="start" font-family="Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="700" fill="#16181D">CI/CD &amp; Container Build</text>
 <path d="M 68.0 214.0 L 110.5 213.3 L 153.0 213.2 L 195.5 213.8 L 238.0 214.0 Q 252.0 214.0 252.0 228.0 L 251.7 244.0 L 252.7 260.0 L 252.5 276.0 L 252.0 292.0 Q 252.0 306.0 238.0 306.0 L 195.5 306.4 L 153.0 305.5 L 110.5 306.5 L 68.0 306.0 Q 54.0 306.0 54.0 292.0 L 54.3 276.0 L 54.3 260.0 L 53.5 244.0 L 54.0 228.0 Q 54.0 214.0 68.0 214.0 Z" fill="#EEF1F5" stroke="#16181D" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 68.0 214.0 L 110.5 213.3 L 153.0 213.2 L 195.5 213.8 L 238.0 214.0 Q 252.0 214.0 252.0 228.0 L 251.7 244.0 L 252.7 260.0 L 252.5 276.0 L 252.0 292.0 Q 252.0 306.0 238.0 306.0 L 195.5 306.4 L 153.0 305.5 L 110.5 306.5 L 68.0 306.0 Q 54.0 306.0 54.0 292.0 L 54.3 276.0 L 54.3 260.0 L 53.5 244.0 L 54.0 228.0 Q 54.0 214.0 68.0 214.0 Z" fill="none" stroke="#16181D" stroke-opacity="0.20" stroke-width="1.1" transform="translate(-0.5,-0.5)"/>
@@ -33,7 +33,7 @@
 <path d="M 54.0 730.0 L 54.0 914.0 A 279.0 20.0 0 0 0 612.0 914.0 L 612.0 730.0 Z" fill="#DDD2F3" stroke="#16181D" stroke-width="2.5" stroke-linejoin="round"/>
 <ellipse cx="333.0" cy="730.0" rx="279.0" ry="20.0" fill="#DDD2F3" stroke="#16181D" stroke-width="2.5"/>
 <ellipse cx="333.0" cy="730.0" rx="277.0" ry="18.0" fill="#FFFFFF" fill-opacity="0.22" stroke="none"/>
-<text x="333.0" y="807.5" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="700" fill="#16181D">Cloud Firestore (europe-west2)</text>
+<text x="333.0" y="807.5" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="700" fill="#16181D">Cloud Firestore (UK/EU)</text>
 <text x="333.0" y="832.4" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="400" fill="#16181D">seen_jobs  |  applied_companies</text>
 <text x="333.0" y="856.4" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="400" fill="#16181D">regektai_overflow_queue  |  whatsapp_prefs</text>
 <text x="333.0" y="879.6" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="16" font-weight="400" fill="#16181D">Batch db.get_all() &amp; WriteBatch (Free Tier)</text>
