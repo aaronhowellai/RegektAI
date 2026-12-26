@@ -644,3 +644,11 @@ def serve_spa_root() -> FileResponse:
     if not index.exists():
         raise HTTPException(status_code=404, detail="Dashboard bundle not built")
     return FileResponse(str(index))
+
+
+@app.get("/icon.svg", include_in_schema=False)
+def serve_favicon_svg() -> FileResponse:
+    icon = _DASHBOARD_DIST / "icon.svg"
+    if not icon.exists():
+        raise HTTPException(status_code=404, detail="Favicon not found")
+    return FileResponse(str(icon), media_type="image/svg+xml")
