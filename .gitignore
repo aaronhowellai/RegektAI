@@ -5,7 +5,6 @@
 # Local secrets & credentials (NEVER commit)
 .env
 .env.*
-!.env.example
 *credentials*.json
 *oauth*.json
 *secret*.json
