@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+// @ts-ignore: CSS imports are handled by the bundler
 import "./styles.css";
 
 const rootEl = document.getElementById("root");
