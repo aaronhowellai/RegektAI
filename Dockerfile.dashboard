@@ -10,8 +10,7 @@ RUN npm run build
 FROM python:3.14-slim
 WORKDIR /app
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
+ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src
 
 RUN pip install --no-cache-dir \
@@ -24,7 +23,9 @@ RUN pip install --no-cache-dir \
     google-auth>=2.35.0
 
 COPY src/regektai/ ./src/regektai/
+RUN python -m compileall -q /app/src
 COPY config/boards.yaml ./config/boards.yaml
+RUN python -c "import json, yaml; from pathlib import Path; Path('config/boards.json').write_text(json.dumps(yaml.safe_load(Path('config/boards.yaml').read_text(encoding='utf-8'))), encoding='utf-8')"
 COPY config/regektai.example.yaml ./config/regektai.example.yaml
 COPY config/benchmarks_latest_summary.json ./config/benchmarks_latest_summary.json
 COPY --from=frontend-build /app/dashboard/dist ./dashboard/dist

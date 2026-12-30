@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, CONNECTOR_LABELS, formatConnectorName } from "./App";
 import type { DashboardMetrics } from "./types";
@@ -112,6 +112,7 @@ const MOCK_METRICS: DashboardMetrics = {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -165,5 +166,23 @@ describe("RegektAI Dashboard", () => {
     expect(formatConnectorName("polymer")).toBe("Polymer");
     expect(Object.keys(CONNECTOR_LABELS)).toHaveLength(24);
     expect(formatConnectorName("custom_multi_part_ats")).toBe("Custom Multi Part Ats");
+  });
+
+  it("defers the loading state-box for 250ms to prevent flicker on warm loads", () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+
+    render(<App />);
+    expect(screen.queryByText("Loading telemetry...")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(249);
+    });
+    expect(screen.queryByText("Loading telemetry...")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Loading telemetry...");
   });
 });

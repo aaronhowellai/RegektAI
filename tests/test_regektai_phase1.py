@@ -696,8 +696,10 @@ def test_dashboard_api_metrics_endpoint(monkeypatch) -> None:
     assert h.status_code == 200
     assert h.json()["status"] == "ok"
 
-    resp = client.get("/api/metrics")
+    resp = client.get("/api/metrics", headers={"Accept-Encoding": "gzip"})
     assert resp.status_code == 200
+    assert resp.headers.get("content-encoding") == "gzip"
+    assert "stale-while-revalidate" in resp.headers.get("cache-control", "")
     data = resp.json()
     assert data["fx_usd_to_gbp"] == 0.78
     assert data["total_boards"] >= 185
@@ -705,6 +707,67 @@ def test_dashboard_api_metrics_endpoint(monkeypatch) -> None:
     assert len(data["verticals"]) == 3
     assert sum(r["weight"] for r in data["rubric_weights"]) == 100.0
     assert len(data["ko_penalties"]) >= 4
+
+
+def test_dashboard_api_swr_and_boards_cache(monkeypatch, tmp_path) -> None:
+    """Verify stale-while-revalidate serves stale metrics immediately and boards cache reuses parsed YAML."""
+    import time
+    from regektai import dashboard_api
+
+    # 1. Verify mtime-keyed boards cache avoids reparsing unchanged file
+    boards_file = tmp_path / "boards.yaml"
+    boards_file.write_text(
+        "boards:\n  - company: TestCo\n    ats: ashby\n    slug: testco\n    vertical: ai_startup\n",
+        encoding="utf-8",
+    )
+    parse_calls = 0
+    real_loader = dashboard_api.load_board_registry
+
+    def _counting_loader(path):
+        nonlocal parse_calls
+        parse_calls += 1
+        return real_loader(path)
+
+    monkeypatch.setattr(dashboard_api, "load_board_registry", _counting_loader)
+    dashboard_api._BOARDS_CACHE.clear()
+    b1 = dashboard_api._load_boards_cached(boards_file)
+    b2 = dashboard_api._load_boards_cached(boards_file)
+    assert len(b1) == 1 and b1 is b2
+    assert parse_calls == 1
+
+    # 1b. Verify pre-compiled boards.json fast path bypasses PyYAML completely
+    import json
+    boards_json = tmp_path / "boards.json"
+    boards_json.write_text(
+        json.dumps({"boards": [{"company": "FastCo", "ats": "greenhouse", "slug": "fastco", "vertical": "ai_startup"}]}),
+        encoding="utf-8",
+    )
+    dashboard_api._BOARDS_CACHE.clear()
+    b3 = dashboard_api._load_boards_cached(boards_file)
+    assert len(b3) == 1 and b3[0].company == "FastCo"
+    assert parse_calls == 1
+
+    # 2. Verify SWR returns stale cached response immediately without blocking on refresh
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setenv("REGEKTAI_DASHBOARD_OFFLINE", "1")
+    monkeypatch.setenv("REGEKTAI_FX_USD_GBP", "0.78")
+    stale_resp = dashboard_api.build_dashboard_metrics()
+    monkeypatch.setitem(dashboard_api._METRICS_CACHE, "response", stale_resp)
+    monkeypatch.setitem(dashboard_api._METRICS_CACHE, "fetched_at", time.monotonic() - 999.0)
+
+    refresh_triggered = {"called": False}
+
+    def _fake_bg_refresh():
+        import threading
+        refresh_triggered["called"] = True
+        ev = threading.Event()
+        ev.set()
+        return ev
+
+    monkeypatch.setattr(dashboard_api, "_trigger_background_refresh", _fake_bg_refresh)
+    got = dashboard_api._get_cached_metrics()
+    assert got is stale_resp
+    assert refresh_triggered["called"] is True
 
 
 def test_rippling_bamboohr_and_lever_eu_parsers() -> None:

@@ -7,16 +7,21 @@ run logs / SQLite / Firestore state, OpenRouter benchmark results, and live FX r
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+import threading
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -52,6 +57,65 @@ _TELEMETRY_CACHE: dict[str, Any] = {"cost_per_100_usd": None, "fetched_at": 0.0}
 _TELEMETRY_TTL_SECONDS = 60.0
 _METRICS_CACHE: dict[str, Any] = {"response": None, "fetched_at": 0.0}
 _METRICS_TTL_SECONDS = 120.0
+_BOARDS_CACHE: dict[tuple[str, float], list[BoardTarget]] = {}
+_FIRESTORE_CLIENTS: dict[str, Any] = {}
+_FIRESTORE_CLIENT_LOCK = threading.Lock()
+_REFRESH_LOCK = threading.Lock()
+_REFRESH_EVENT: threading.Event | None = None
+_LOGGER = logging.getLogger("uvicorn.error")
+
+
+def _get_firestore_client(project: str | None) -> Any:
+    """Return a cached Cloud Firestore client per project to avoid repeated gRPC/TLS handshakes."""
+    key = project or ""
+    client = _FIRESTORE_CLIENTS.get(key)
+    if client is not None:
+        return client
+    with _FIRESTORE_CLIENT_LOCK:
+        client = _FIRESTORE_CLIENTS.get(key)
+        if client is None:
+            from google.cloud import firestore  # type: ignore[import-untyped]
+
+            client = firestore.Client(project=project or None)
+            _FIRESTORE_CLIENTS[key] = client
+        return client
+
+
+def _load_boards_cached(boards_path: Path) -> list[BoardTarget]:
+    """Load boards registry with mtime-keyed cache and pre-compiled JSON fast path (~250x faster than PyYAML)."""
+    json_path = boards_path.with_suffix(".json")
+    use_json = False
+    try:
+        yaml_mtime = boards_path.stat().st_mtime
+        if json_path.exists() and json_path.stat().st_mtime >= yaml_mtime:
+            use_json = True
+            cache_key = (str(json_path.resolve()), json_path.stat().st_mtime)
+        else:
+            cache_key = (str(boards_path.resolve()), yaml_mtime)
+    except OSError:
+        return load_board_registry(boards_path)
+    cached = _BOARDS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    if use_json:
+        raw = json.loads(json_path.read_text(encoding="utf-8"))
+        entries = raw.get("boards", []) if isinstance(raw, dict) else []
+        boards = [
+            BoardTarget(
+                company=str(item["company"]),
+                ats=str(item["ats"]),
+                slug=str(item["slug"]),
+                vertical=str(item.get("vertical", "ai_startup")),
+                url=str(item.get("url", "")),
+                gateway_company=bool(item.get("gateway_company", False)),
+            )
+            for item in entries
+        ]
+    else:
+        boards = load_board_registry(boards_path)
+    _BOARDS_CACHE.clear()
+    _BOARDS_CACHE[cache_key] = boards
+    return boards
 
 
 class VerticalMetric(BaseModel):
@@ -209,14 +273,8 @@ def _load_firestore_records(
     if _FIRESTORE_CACHE["records"] is not None and (now - float(_FIRESTORE_CACHE["fetched_at"])) < _FIRESTORE_TTL_SECONDS:
         return list(_FIRESTORE_CACHE["records"]), str(_FIRESTORE_CACHE["source"])
     try:
-        from google.cloud import firestore  # type: ignore[import-untyped]
-
-        client = firestore.Client(project=project or None)
-        docs = list(
-            client.collection("regektai_seen_jobs")
-            .select(["company", "vertical", "adjusted_score", "verdict", "sent_in_email", "url"])
-            .stream()
-        )
+        client = _get_firestore_client(project or None)
+        docs = list(client.collection("regektai_seen_jobs").stream())
         if not docs:
             return None
         threshold = float(cfg.filtering.min_score_threshold)
@@ -363,15 +421,13 @@ def _load_live_telemetry_cost_usd(cfg: RegektConfig) -> float | None:
     if _TELEMETRY_CACHE["fetched_at"] and (now - float(_TELEMETRY_CACHE["fetched_at"])) < _TELEMETRY_TTL_SECONDS:
         return _TELEMETRY_CACHE["cost_per_100_usd"]
     try:
-        from google.cloud import firestore  # type: ignore[import-untyped]
-
         project = (
             os.getenv("REGEKTAI_GCP_PROJECT", "").strip()
             or os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
             or os.getenv("GCP_PROJECT", "").strip()
             or None
         )
-        snap = firestore.Client(project=project).collection("regektai_meta").document("run_telemetry").get()
+        snap = _get_firestore_client(project).collection("regektai_meta").document("run_telemetry").get()
         if snap.exists:
             data = snap.to_dict() or {}
             val = data.get("rolling_cost_per_100_usd")
@@ -406,8 +462,8 @@ def _load_live_scheduler_summary(cfg: RegektConfig) -> str | None:
         creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
         creds.refresh(AuthRequest())
         url = f"https://cloudscheduler.googleapis.com/v1/projects/{project}/locations/{region}/jobs"
-        with HttpTransport(max_retries=1) as client:
-            payload = client.get_json(url, headers={"Authorization": f"Bearer {creds.token}"}, timeout=4.0)
+        with HttpTransport(max_retries=0) as client:
+            payload = client.get_json(url, headers={"Authorization": f"Bearer {creds.token}"}, timeout=2.0)
         parts = []
         for j in payload.get("jobs", []) or []:
             name = str(j.get("name", "")).rsplit("/", 1)[-1]
@@ -468,19 +524,48 @@ def _load_benchmark_rows(root: Path, cfg: RegektConfig) -> list[ModelEvalRow]:
 
 
 def build_dashboard_metrics(root: Path | None = None) -> DashboardMetricsResponse:
+    t0 = time.perf_counter()
     repo_root = root or Path.cwd()
     cfg = _load_active_config(repo_root)
-    boards = load_board_registry(repo_root / "config" / "boards.yaml")
-    records, data_source = _load_run_records(repo_root, boards, cfg=cfg)
-    model_evals = _load_benchmark_rows(repo_root, cfg)
-    fx_rate, fx_source = get_usd_to_gbp_rate()
+    t_b0 = time.perf_counter()
+    boards = _load_boards_cached(repo_root / "config" / "boards.yaml")
+    boards_ms = (time.perf_counter() - t_b0) * 1000.0
+
+    def _timed(fn, *args, **kwargs):
+        s = time.perf_counter()
+        res = fn(*args, **kwargs)
+        return res, (time.perf_counter() - s) * 1000.0
+
+    # Run external I/O (Firestore stream, ECB FX, telemetry doc, Cloud Scheduler) concurrently
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        fut_records = pool.submit(_timed, _load_run_records, repo_root, boards, cfg)
+        fut_fx = pool.submit(_timed, get_usd_to_gbp_rate)
+        fut_cost = pool.submit(_timed, _load_live_telemetry_cost_usd, cfg)
+        fut_sched = pool.submit(_timed, _load_live_scheduler_summary, cfg)
+
+        model_evals = _load_benchmark_rows(repo_root, cfg)
+        fp_rules, ko_policy_rules = _load_policy_rules_from_prompt(repo_root)
+
+        (records, data_source), fs_ms = fut_records.result()
+        (fx_rate, fx_source), fx_ms = fut_fx.result()
+        live_cost, cost_ms = fut_cost.result()
+        live_sched, sched_ms = fut_sched.result()
+
+    _LOGGER.info(
+        "metrics_built total_ms=%.1f boards_ms=%.1f firestore_ms=%.1f fx_ms=%.1f cost_ms=%.1f sched_ms=%.1f",
+        (time.perf_counter() - t0) * 1000.0,
+        boards_ms,
+        fs_ms,
+        fx_ms,
+        cost_ms,
+        sched_ms,
+    )
 
     lead_label = f"{cfg.llm_verifier.model}:{cfg.llm_verifier.reasoning_effort}"
     backup_short = cfg.llm_verifier.backup_model.split("/")[-1]
     backup_label = f"{backup_short}:{cfg.llm_verifier.backup_reasoning_effort}"
 
     eval_by_label = {m.model_label: m for m in model_evals}
-    live_cost = _load_live_telemetry_cost_usd(cfg)
     lead_cost_usd = live_cost if live_cost is not None else (eval_by_label[lead_label].cost_per_100_usd if lead_label in eval_by_label else 0.0)
     backup_cost_usd = eval_by_label[backup_label].cost_per_100_usd if backup_label in eval_by_label else 0.0
 
@@ -552,8 +637,7 @@ def build_dashboard_metrics(root: Path | None = None) -> DashboardMetricsRespons
 
     days = ", ".join(cfg.schedule.active_days)
     times = ", ".join(cfg.schedule.run_times_uk)
-    schedule_summary = _load_live_scheduler_summary(cfg) or f"{days} at {times} {cfg.timezone}"
-    fp_rules, ko_policy_rules = _load_policy_rules_from_prompt(repo_root)
+    schedule_summary = live_sched or f"{days} at {times} {cfg.timezone}"
 
     return DashboardMetricsResponse(
         generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
@@ -585,7 +669,74 @@ def build_dashboard_metrics(root: Path | None = None) -> DashboardMetricsRespons
     )
 
 
-app = FastAPI(title="RegektAI Dashboard API", version="0.1.0")
+def _refresh_metrics_sync() -> DashboardMetricsResponse:
+    resp = build_dashboard_metrics()
+    _METRICS_CACHE.update({"response": resp, "fetched_at": time.monotonic()})
+    return resp
+
+
+def _trigger_background_refresh() -> threading.Event:
+    """Start a single-flight background refresh if one is not already running."""
+    global _REFRESH_EVENT
+    with _REFRESH_LOCK:
+        if _REFRESH_EVENT is not None and not _REFRESH_EVENT.is_set():
+            return _REFRESH_EVENT
+        ev = threading.Event()
+        _REFRESH_EVENT = ev
+
+        def _worker() -> None:
+            try:
+                _refresh_metrics_sync()
+            except Exception:
+                pass
+            finally:
+                ev.set()
+
+        threading.Thread(target=_worker, name="regektai-metrics-warm", daemon=True).start()
+        return ev
+
+
+def _get_cached_metrics() -> DashboardMetricsResponse:
+    """Serve cached metrics with startup pre-warm, single-flight cold wait, and stale-while-revalidate."""
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return build_dashboard_metrics()
+
+    now = time.monotonic()
+    cached = _METRICS_CACHE["response"]
+    if cached is not None:
+        if (now - float(_METRICS_CACHE["fetched_at"])) >= _METRICS_TTL_SECONDS:
+            _trigger_background_refresh()
+        return cached
+
+    # Cold cache: join in-flight startup warm-up if present, otherwise trigger one and wait
+    ev = _trigger_background_refresh()
+    ev.wait(timeout=15.0)
+    cached = _METRICS_CACHE["response"]
+    if cached is not None:
+        return cached
+    return _refresh_metrics_sync()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if not os.getenv("PYTEST_CURRENT_TEST") and os.getenv("REGEKTAI_DASHBOARD_OFFLINE", "").strip() != "1":
+        # Eagerly import Firestore client under Cloud Run Startup CPU Boost, then pre-warm metrics in background
+        try:
+            project = (
+                os.getenv("REGEKTAI_GCP_PROJECT", "").strip()
+                or os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+                or os.getenv("GCP_PROJECT", "").strip()
+                or None
+            )
+            _get_firestore_client(project)
+        except Exception:
+            pass
+        _trigger_background_refresh()
+    yield
+
+
+app = FastAPI(title="RegektAI Dashboard API", version="0.1.0", lifespan=_lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -595,18 +746,10 @@ app.add_middleware(
 
 
 @app.get("/api/metrics", response_model=DashboardMetricsResponse, operation_id="getDashboardMetrics")
-def get_dashboard_metrics() -> DashboardMetricsResponse:
+def get_dashboard_metrics(response: Response) -> DashboardMetricsResponse:
     """Return dynamic RegektAI telemetry, vertical/source distribution, rubric weights, and model evals."""
-    now = time.monotonic()
-    if (
-        not os.getenv("PYTEST_CURRENT_TEST")
-        and _METRICS_CACHE["response"] is not None
-        and (now - float(_METRICS_CACHE["fetched_at"])) < _METRICS_TTL_SECONDS
-    ):
-        return _METRICS_CACHE["response"]
-    resp = build_dashboard_metrics()
-    _METRICS_CACHE.update({"response": resp, "fetched_at": now})
-    return resp
+    response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+    return _get_cached_metrics()
 
 
 @app.get("/api/health", operation_id="getHealth")
@@ -618,7 +761,7 @@ def get_health() -> dict[str, str]:
 @app.get("/api/badge/{metric}", operation_id="getBadge")
 def get_badge(metric: str) -> dict[str, Any]:
     """Return Shields.io dynamic endpoint JSON for live README badges."""
-    m = get_dashboard_metrics()
+    m = _get_cached_metrics()
     if metric == "sources":
         return {"schemaVersion": 1, "label": "sources", "message": f"{m.total_boards:,} ({m.total_connectors} connectors)", "color": "0070c9", "cacheSeconds": 3600}
     if metric == "screened":

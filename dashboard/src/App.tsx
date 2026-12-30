@@ -69,24 +69,34 @@ function verticalDotClass(key: string): string {
   return "dot dot-startup";
 }
 
+const LOADING_DELAY_MS = 250;
+
 export function App() {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showLoading, setShowLoading] = useState(false);
   const [currency, setCurrency] = useState<CurrencyCode>("GBP");
   const [evalTab, setEvalTab] = useState<EvalTab>("rubric");
   const [showCompanies, setShowCompanies] = useState(false);
 
   useEffect(() => {
     let active = true;
+    const timer = window.setTimeout(() => {
+      if (active) setShowLoading(true);
+    }, LOADING_DELAY_MS);
     fetchDashboardMetrics()
       .then((data) => {
         if (active) setMetrics(data);
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load metrics");
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
       });
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, []);
 
@@ -154,7 +164,11 @@ export function App() {
         </div>
       )}
 
-      {!error && !metrics && <div className="state-box">Loading telemetry...</div>}
+      {!error && !metrics && showLoading && (
+        <div className="state-box" role="status" aria-live="polite">
+          Loading telemetry...
+        </div>
+      )}
 
       {metrics && (
         <main className="scroll-stack">
